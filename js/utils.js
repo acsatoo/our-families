@@ -59,6 +59,25 @@ export function typeEmoji(type) {
   return type === 'outing' ? '🏕️' : '🍽️';
 }
 
+const PARENT_MARKER_RE = /^\[\[parent:([^\]]+)\]\]\r?\n?/;
+
+export function parseEventNote(rawNote) {
+  const str = String(rawNote || '');
+  const match = str.match(PARENT_MARKER_RE);
+  if (!match) return { parentEventId: '', note: str };
+  return {
+    parentEventId: match[1].trim(),
+    note: str.replace(PARENT_MARKER_RE, ''),
+  };
+}
+
+export function encodeEventNote(parentEventId, cleanNote) {
+  const note = String(cleanNote || '').trim();
+  const pid = String(parentEventId || '').trim();
+  if (!pid) return note;
+  return note ? `[[parent:${pid}]]\n${note}` : `[[parent:${pid}]]`;
+}
+
 export function getAllMembers(families) {
   const list = [];
   (families || []).forEach((f) => {
@@ -337,11 +356,12 @@ export function buildGoogleCalendarUrl(event, proposals, families, rsvps) {
   const totalAdults = eventRsvps.reduce((s, r) => s + (r.adults || 0), 0);
   const totalKids = eventRsvps.reduce((s, r) => s + (r.kids || 0), 0);
 
+  const { note: cleanNote } = parseEventNote(event.note);
   const detailsLines = [
     `類型：${typeLabel(event.type)}`,
     winner ? `地點：${winner.title}${winner.region ? `（${winner.region}）` : ''}` : '',
     winner?.mapUrl ? `Google 地圖：${winner.mapUrl}` : '',
-    event.note ? `備註：${event.note}` : '',
+    cleanNote ? `備註：${cleanNote}` : '',
     totalAdults + totalKids > 0 ? `目前登記人數：${totalAdults} 大 ${totalKids} 小（共 ${totalAdults + totalKids} 人）` : '',
     '',
     `我們這幾家連結：${getShareUrl()}`,

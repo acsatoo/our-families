@@ -6,6 +6,7 @@ import {
   buildLineNudgeText,
   buildLineSettledText,
   copyToClipboard,
+  encodeEventNote,
   escapeHtml,
   memberDisplayName,
   showToast,
@@ -18,10 +19,13 @@ import { renderSettingsTab } from './components/settingsTab.js';
 import { renderLightbox } from './components/lightbox.js';
 import {
   getEventCalendarOptions,
+  getInlineCandidates,
   handleCalendarAction,
+  handleInlineCandidateAction,
   parsePhotoLines,
   renderModal,
   resetEventCalendar,
+  resetInlineCandidates,
 } from './components/modals.js';
 
 const appEl = document.getElementById('app');
@@ -146,6 +150,12 @@ document.addEventListener('click', async (e) => {
   // Calendar picker actions (update DOM in place without wiping form inputs)
   if (action && action.startsWith('cal-')) {
     handleCalendarAction(action, target.dataset);
+    return;
+  }
+
+  // Inline candidate builder actions inside create-event modal
+  if (action && action.startsWith('inline-cand-')) {
+    handleInlineCandidateAction(action, target.dataset);
     return;
   }
 
@@ -297,8 +307,27 @@ document.addEventListener('click', async (e) => {
 
     case 'open-create-event':
       resetEventCalendar();
+      resetInlineCandidates();
       store.openModal('create-event');
       break;
+
+    case 'open-create-sub-event': {
+      const parent = store.data.events.find((x) => x.id === target.dataset.parentId);
+      if (!parent) return;
+      const winner = store.data.proposals.find((p) => p.id === parent.settledProposalId);
+      const kind = target.dataset.kind || 'dining';
+      const label = kind === 'hotel' ? '飯店／住宿' : '餐廳';
+      resetEventCalendar();
+      resetInlineCandidates();
+      store.openModal('create-event', {
+        parentEventId: parent.id,
+        parentTitle: parent.title,
+        suggestedTitle: `${winner ? winner.title + '・' : parent.title + '・'}${label}投票`,
+        suggestedType: kind === 'hotel' ? 'outing' : 'dining',
+        suggestedFixedDate: parent.settledDate || parent.fixedDate || '',
+      });
+      break;
+    }
 
     case 'open-add-candidate':
       store.openModal('add-candidate', { eventId: target.dataset.eventId });
@@ -513,16 +542,26 @@ document.addEventListener('submit', async (e) => {
     const deadline = deadlineDate
       ? (deadlineTime ? `${deadlineDate} ${deadlineTime}` : deadlineDate)
       : '';
+    const parentEventId = form.dataset.parentEventId || '';
+    const newCandidates = getInlineCandidates();
+    for (const nc of newCandidates) {
+      await store.runAction('upsertProposal', { proposal: nc });
+    }
+    const candidateIds = Array.from(new Set([
+      ...fd.getAll('candidateIds'),
+      ...newCandidates.map((nc) => nc.id),
+    ]));
     const event = {
       title: fd.get('title'),
       type: fd.get('type'),
       deadline,
       fixedDate: fd.get('fixedDate'),
       dateOptions,
-      candidateIds: fd.getAll('candidateIds'),
-      note: fd.get('note'),
+      candidateIds,
+      note: encodeEventNote(parentEventId, fd.get('note')),
     };
     await store.runAction('createEvent', { event }, '新投票活動已發起！快複製通知貼到 LINE 群組吧 🎉');
+    resetInlineCandidates();
     store.eventFilter = 'open';
     store.closeModal();
     return;

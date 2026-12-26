@@ -24,8 +24,8 @@ export function renderModal() {
       break;
     }
     case 'create-event': {
-      title = '🗳️ 發起新的投票活動';
-      body = renderCreateEventModalBody();
+      title = m.parentEventId ? '🧩 發起附屬投票（飯店／餐廳）' : '🗳️ 發起新的投票活動';
+      body = renderCreateEventModalBody(m);
       break;
     }
     case 'add-candidate': {
@@ -446,20 +446,109 @@ export function handleCalendarAction(action, dataset) {
   return false;
 }
 
-function renderCreateEventModalBody() {
-  const proposals = store.data.proposals || [];
+let inlineCandidates = [];
+
+export function resetInlineCandidates() {
+  inlineCandidates = [];
+}
+
+export function getInlineCandidates() {
+  return inlineCandidates.slice();
+}
+
+export function renderInlineCandidatesHtml() {
   return `
-    <form id="create-event-form">
+    <div class="inline-cand-box">
+      <div class="inline-cand-row">
+        <input class="input" id="inline-cand-title" type="text" placeholder="現場新增地點或餐廳名稱..." />
+        <select class="select" id="inline-cand-type" style="width:108px;flex-shrink:0;">
+          <option value="dining">🍽️ 餐廳</option>
+          <option value="outing">🏕️ 地點</option>
+        </select>
+      </div>
+      <div class="inline-cand-row mt-8">
+        <input class="input" id="inline-cand-region" type="text" placeholder="地區或簡短備註（選填）" />
+        <button type="button" class="btn btn-forest btn-sm" data-action="inline-cand-add" style="flex-shrink:0;">＋ 加入</button>
+      </div>
+      ${inlineCandidates.length > 0 ? `
+        <div class="tag-row mt-8">
+          ${inlineCandidates.map((c, idx) => `
+            <button
+              type="button"
+              class="cal-selected-chip"
+              data-action="inline-cand-remove"
+              data-cand-idx="${idx}"
+              title="點擊移除"
+            >${c.type === 'outing' ? '🏕️' : '🍽️'} ${escapeHtml(c.title)}${c.region ? ` (${escapeHtml(c.region)})` : ''} <span>✕</span></button>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+export function handleInlineCandidateAction(action, dataset) {
+  if (action === 'inline-cand-add') {
+    const titleEl = document.getElementById('inline-cand-title');
+    const typeEl = document.getElementById('inline-cand-type');
+    const regionEl = document.getElementById('inline-cand-region');
+    const title = (titleEl?.value || '').trim();
+    if (!title) {
+      titleEl?.focus();
+      return true;
+    }
+    inlineCandidates.push({
+      id: `prop_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      type: typeEl?.value === 'outing' ? 'outing' : 'dining',
+      region: (regionEl?.value || '').trim(),
+      mapUrl: '',
+      budget: '',
+      tags: [],
+      note: '',
+      imageUrl: '',
+    });
+    const mount = document.getElementById('inline-cand-mount');
+    if (mount) mount.innerHTML = renderInlineCandidatesHtml();
+    return true;
+  }
+  if (action === 'inline-cand-remove') {
+    const idx = Number(dataset.candIdx);
+    if (!Number.isNaN(idx)) inlineCandidates.splice(idx, 1);
+    const mount = document.getElementById('inline-cand-mount');
+    if (mount) mount.innerHTML = renderInlineCandidatesHtml();
+    return true;
+  }
+  return false;
+}
+
+function renderCreateEventModalBody(meta = {}) {
+  const proposals = store.data.proposals || [];
+  const initTitle = meta.suggestedTitle || '';
+  const initType = meta.suggestedType || 'dining';
+  const initFixedDate = meta.suggestedFixedDate || '';
+  const parentEventId = meta.parentEventId || '';
+  const parentTitle = meta.parentTitle || '';
+
+  return `
+    <form id="create-event-form" data-parent-event-id="${escapeHtml(parentEventId)}">
+      ${parentEventId ? `
+        <div class="blind-banner" style="margin-top:0;background:var(--forest-soft);border-color:var(--forest-border);color:var(--forest-dark);">
+          <span>🔗</span>
+          <span>此投票將附屬於 <strong>${escapeHtml(parentTitle)}</strong>，送出後兩邊會自動關聯！</span>
+        </div>
+      ` : ''}
+
       <div class="form-group">
         <label class="form-label">活動名稱 *</label>
-        <input class="input" name="title" required placeholder="例如：2027 二月春節後聚餐、三月賞櫻出遊" />
+        <input class="input" name="title" required placeholder="例如：2027 二月春節後聚餐、三月賞櫻出遊" value="${escapeHtml(initTitle)}" />
       </div>
 
       <div class="form-group">
         <label class="form-label">類型</label>
         <select class="select" name="type">
-          <option value="dining">🍽️ 聚餐</option>
-          <option value="outing">🏕️ 出遊</option>
+          <option value="dining" ${initType === 'dining' ? 'selected' : ''}>🍽️ 聚餐／餐廳</option>
+          <option value="outing" ${initType === 'outing' ? 'selected' : ''}>🏕️ 出遊／飯店住宿</option>
         </select>
       </div>
 
@@ -474,22 +563,32 @@ function renderCreateEventModalBody() {
 
       <div class="form-group">
         <label class="form-label">可行日期選擇（點月曆直接多選）</label>
+        ${initFixedDate ? `
+          <div class="text-muted mb-8" style="font-size:0.82rem;">已自動帶入主行程日期：<strong>${escapeHtml(initFixedDate)}</strong>（若需改投日期可直接在下方月曆點選）</div>
+        ` : ''}
         <div id="cal-picker-mount">
           ${renderCalendarPickerHtml()}
         </div>
-        <details class="mt-8">
+        <details class="mt-8" ${initFixedDate ? 'open' : ''}>
           <summary class="text-muted" style="cursor:pointer;font-size:0.82rem;">＋ 日期已確定或想手動補充文字時段</summary>
           <div class="mt-8">
-            <input class="input mb-8" name="fixedDate" placeholder="若日期已定直接填，例如：2027-02-14 (日) 午餐" />
+            <input class="input mb-8" name="fixedDate" value="${escapeHtml(initFixedDate)}" placeholder="若日期已定直接填，例如：2027-02-14 (日) 午餐" />
             <textarea class="textarea" style="min-height:68px;" name="dateOptions" placeholder="可補充其他自訂候選時段（一行一個），會與月曆選取結果合併"></textarea>
           </div>
         </details>
       </div>
 
       <div class="form-group">
-        <label class="form-label">從許願池挑選候選地點（可複選，開局後也能隨時補加）</label>
+        <label class="form-label">現場新增地點／餐廳（送出時會同步存入許願池）</label>
+        <div id="inline-cand-mount">
+          ${renderInlineCandidatesHtml()}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">或從許願池勾選既有口袋名單（可複選）</label>
         ${proposals.length === 0
-          ? `<div class="text-muted">許願池還沒有提案，建立後可在活動卡片點「補充候選地點」現場新增。</div>`
+          ? `<div class="text-muted">許願池目前還沒有提案，可直接用上方「現場新增地點／餐廳」加入！</div>`
           : `
             <div class="check-grid">
               ${proposals.map((p) => `

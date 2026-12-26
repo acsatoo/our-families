@@ -10,6 +10,7 @@ import {
   escapeHtml,
   getAllMembers,
   memberDisplayName,
+  parseEventNote,
   safeUrl,
   typeEmoji,
   typeLabel,
@@ -65,8 +66,8 @@ export function renderEventsTab() {
         </div>
       `
       : shown.map((ev) => ev.status === 'open'
-        ? renderOpenEventCard(ev, proposals, families, votes)
-        : renderClosedEventCard(ev, proposals, families, votes, rsvps, memories)
+        ? renderOpenEventCard(ev, events, proposals, families, votes)
+        : renderClosedEventCard(ev, events, proposals, families, votes, rsvps, memories)
       ).join('')
     }
   `;
@@ -114,12 +115,14 @@ function renderParticipationTracker(event, families, votes) {
   `;
 }
 
-function renderOpenEventCard(event, proposals, families, votes) {
+function renderOpenEventCard(event, allEvents, proposals, families, votes) {
   const myVote = votes.find((v) => v.eventId === event.id && v.memberId === store.memberId);
   const hasVoted = Boolean(myVote && ((myVote.rankedIds?.length || 0) > 0 || (myVote.availableDates?.length || 0) > 0));
   const draft = getVoteDraft(event.id);
   const isEditing = !hasVoted || draft.editing;
   const canManage = event.createdBy === store.memberId || store.isAdmin();
+  const { parentEventId, note: displayNote } = parseEventNote(event.note);
+  const parentEvent = parentEventId ? allEvents.find((e) => e.id === parentEventId) : null;
 
   const candidates = (event.candidateIds || [])
     .map((id) => proposals.find((p) => p.id === id))
@@ -132,6 +135,7 @@ function renderOpenEventCard(event, proposals, families, votes) {
           <div class="tag-row mb-8">
             <span class="badge ${event.type === 'outing' ? 'badge-outing' : 'badge-dining'}">${typeEmoji(event.type)} ${typeLabel(event.type)}</span>
             <span class="badge badge-open">投票進行中</span>
+            ${parentEvent ? `<span class="badge badge-visited">↳ 附屬於：${escapeHtml(parentEvent.title)}</span>` : ''}
           </div>
           <h3 class="card-title">${escapeHtml(event.title)}</h3>
           <div class="card-meta">
@@ -142,7 +146,7 @@ function renderOpenEventCard(event, proposals, families, votes) {
         </div>
       </div>
 
-      ${event.note ? `<p class="text-sm" style="margin:6px 0 10px;color:var(--ink-secondary);">${escapeHtml(event.note)}</p>` : ''}
+      ${displayNote ? `<p class="text-sm" style="margin:6px 0 10px;color:var(--ink-secondary);">${escapeHtml(displayNote)}</p>` : ''}
 
       <div class="btn-row">
         <button type="button" class="btn btn-line btn-xs" data-action="copy-line-invite" data-event-id="${escapeHtml(event.id)}">
@@ -345,7 +349,7 @@ function renderLiveResults(event, proposals, families, votes, myVote) {
   `;
 }
 
-function renderClosedEventCard(event, proposals, families, votes, rsvps, memories) {
+function renderClosedEventCard(event, allEvents, proposals, families, votes, rsvps, memories) {
   const winner = proposals.find((p) => p.id === event.settledProposalId);
   const scores = computeEventScores(event, votes, proposals);
   const eventRsvps = rsvps.filter((r) => r.eventId === event.id);
@@ -356,6 +360,9 @@ function renderClosedEventCard(event, proposals, families, votes, rsvps, memorie
   const canManage = event.createdBy === store.memberId || store.isAdmin();
   const avg = winner ? averageRating(winner.ratings) : null;
   const gcalUrl = buildGoogleCalendarUrl(event, proposals, families, rsvps);
+  const { parentEventId } = parseEventNote(event.note);
+  const parentEvent = parentEventId ? allEvents.find((e) => e.id === parentEventId) : null;
+  const childEvents = allEvents.filter((e) => parseEventNote(e.note).parentEventId === event.id);
 
   return `
     <article class="card card-accent-forest">
@@ -364,6 +371,7 @@ function renderClosedEventCard(event, proposals, families, votes, rsvps, memorie
           <div class="tag-row mb-8">
             <span class="badge ${event.type === 'outing' ? 'badge-outing' : 'badge-dining'}">${typeEmoji(event.type)} ${typeLabel(event.type)}</span>
             <span class="badge badge-closed">已定案</span>
+            ${parentEvent ? `<span class="badge badge-visited">↳ 附屬於：${escapeHtml(parentEvent.title)}</span>` : ''}
             ${avg ? `<span class="badge badge-visited">★ ${avg}</span>` : ''}
           </div>
           <h3 class="card-title">${escapeHtml(event.title)}</h3>
@@ -421,6 +429,57 @@ function renderClosedEventCard(event, proposals, families, votes, rsvps, memorie
             `;
           }).join('')}
         </div>
+      </div>
+
+      <div class="sub-events-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="fw-bold text-sm">🧩 延伸投票（飯店／餐廳／行程）</span>
+          <div class="btn-row">
+            <button
+              type="button"
+              class="btn btn-outline btn-xs"
+              data-action="open-create-sub-event"
+              data-parent-id="${escapeHtml(event.id)}"
+              data-kind="hotel"
+            >🏨 選飯店</button>
+            <button
+              type="button"
+              class="btn btn-outline btn-xs"
+              data-action="open-create-sub-event"
+              data-parent-id="${escapeHtml(event.id)}"
+              data-kind="dining"
+            >🍽️ 選餐廳</button>
+          </div>
+        </div>
+        ${childEvents.length === 0
+          ? `<div class="text-muted mt-8" style="font-size:0.8rem;">地點確定後，可以直接在這裡發起「選飯店」或「選餐廳」等附屬投票！</div>`
+          : `
+            <div class="sub-event-list">
+              ${childEvents.map((ce) => {
+                const ceWinner = ce.settledProposalId ? proposals.find((p) => p.id === ce.settledProposalId) : null;
+                return `
+                  <div class="sub-event-row">
+                    <div style="min-width:0;">
+                      <div class="fw-bold text-sm">${escapeHtml(ce.title)}</div>
+                      <div class="text-muted" style="font-size:0.78rem;">
+                        ${ce.status === 'open'
+                          ? '🗳️ 進行中（切換至上方「進行中」即可投票）'
+                          : `🏆 已定案：${ceWinner ? escapeHtml(ceWinner.title) : '已結算'}`
+                        }
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-soft btn-xs"
+                      data-action="filter-events"
+                      data-filter="${ce.status === 'open' ? 'open' : 'closed'}"
+                    >前往</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `
+        }
       </div>
 
       <details class="mt-12">
