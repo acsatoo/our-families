@@ -9,5 +9,5 @@
  */
 window.APP_CONFIG = {
   APP_NAME: '我們這幾家',
-  GAS_WEB_APP_URL: '',
+  GAS_WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbxTbt0BeMNL314L1YYH7jLeAGVmN3BkGSm5tYa_uQOi6Cm_mt1tPskyAB_9fkaO77AG/exec',
 };
