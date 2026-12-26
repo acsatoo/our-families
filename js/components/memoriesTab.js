@@ -11,7 +11,7 @@ import {
 } from '../utils.js';
 
 export function renderMemoriesTab() {
-  const { memories = [], memoryPhotos = [], memoryComments = [], families = [] } = store.data;
+  const { memories = [], memoryComments = [], families = [] } = store.data;
   const sorted = [...memories].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const globalUploadUrl = String(window.APP_CONFIG?.PCLOUD_UPLOAD_URL || '').trim();
 
@@ -19,7 +19,7 @@ export function renderMemoriesTab() {
     <div class="section-head">
       <div>
         <h2 class="section-title">📸 旅遊照片紀錄</h2>
-        <p class="section-sub">串接 pCloud 精選直連照與完整相簿・每張照片皆可點讚留言</p>
+        <p class="section-sub">串接 pCloud 完整相簿與上傳入口・一起記錄心得、按讚與留言</p>
       </div>
       <div class="btn-row">
         ${globalUploadUrl ? `
@@ -43,17 +43,16 @@ export function renderMemoriesTab() {
         <div class="empty-state">
           <div class="empty-state-icon">📷</div>
           <h3>還沒有旅遊照片紀錄</h3>
-          <p>可以從已定案的聚會建立相簿，或手動補記以前一起出遊的精彩回憶並貼上 pCloud 照片連結！</p>
+          <p>可以從已定案的聚會建立相簿，或手動補記以前一起出遊的精彩回憶並貼上 pCloud 相簿與收圖連結！</p>
           <button type="button" class="btn btn-primary btn-sm" data-action="open-memory-modal">${ICONS.plus} 新增第一本回憶相簿</button>
         </div>
       `
-      : sorted.map((m) => renderMemoryCard(m, memoryPhotos, memoryComments, families)).join('')
+      : sorted.map((m) => renderMemoryCard(m, memoryComments, families)).join('')
     }
   `;
 }
 
-function renderMemoryCard(memory, allPhotos, allComments, families) {
-  const photos = allPhotos.filter((ph) => ph.memoryId === memory.id);
+function renderMemoryCard(memory, allComments, families) {
   const wholeComments = allComments.filter((c) => c.memoryId === memory.id && !c.photoId);
   const likes = memory.likes || [];
   const iLiked = likes.includes(store.memberId);
@@ -65,7 +64,6 @@ function renderMemoryCard(memory, allPhotos, allComments, families) {
 
   const { pcloudUploadUrl, note: displayNote } = parseMemoryNote(memory.note);
   const uploadUrl = pcloudUploadUrl || String(window.APP_CONFIG?.PCLOUD_UPLOAD_URL || '').trim();
-  const gridClass = photos.length === 1 ? 'count-1' : photos.length === 2 ? 'count-2' : '';
 
   return `
     <article class="card card-accent-honey" data-memory-id="${escapeHtml(memory.id)}">
@@ -123,35 +121,6 @@ function renderMemoryCard(memory, allPhotos, allComments, families) {
         </div>
       ` : ''}
 
-      ${photos.length > 0 ? `
-        <div class="memory-photo-grid ${gridClass}">
-          ${photos.map((ph, idx) => {
-            const phLikes = ph.likes || [];
-            const phLikedByMe = phLikes.includes(store.memberId);
-            const phCommentCount = allComments.filter((c) => c.photoId === ph.id).length;
-            return `
-              <button
-                type="button"
-                class="photo-tile"
-                data-action="open-lightbox"
-                data-memory-id="${escapeHtml(memory.id)}"
-                data-photo-index="${idx}"
-                aria-label="放大查看照片 ${idx + 1}"
-              >
-                <img src="${escapeHtml(safeUrl(ph.url))}" alt="${escapeHtml(ph.caption || memory.title)}" loading="lazy" />
-                <div class="photo-tile-badges">
-                  ${phLikes.length > 0 ? `<span class="photo-mini-stat ${phLikedByMe ? 'liked' : ''}">❤️ ${phLikes.length}</span>` : ''}
-                  ${phCommentCount > 0 ? `<span class="photo-mini-stat">💬 ${phCommentCount}</span>` : ''}
-                </div>
-              </button>
-            `;
-          }).join('')}
-        </div>
-        <div class="text-muted" style="font-size:0.76rem;text-align:right;">👆 點擊任一張照片可放大瀏覽、單張點讚與留言</div>
-      ` : `
-        <div class="text-muted" style="padding:10px 0;">尚未貼上精選預覽照，歡迎任何大人補貼 pCloud 圖片直連網址！</div>
-      `}
-
       <div class="like-bar">
         <div class="btn-row">
           <button
@@ -162,14 +131,6 @@ function renderMemoryCard(memory, allPhotos, allComments, families) {
           >
             ${iLiked ? ICONS.heartFilled : ICONS.heart}
             <span>${iLiked ? '已按讚' : '按讚'} (${likes.length})</span>
-          </button>
-          <button
-            type="button"
-            class="btn btn-outline btn-sm"
-            data-action="open-add-photos-modal"
-            data-memory-id="${escapeHtml(memory.id)}"
-          >
-            ${ICONS.plus} 補貼照片
           </button>
         </div>
 

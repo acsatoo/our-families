@@ -869,14 +869,6 @@ function renderMemoryModalBody(existing, fromEvent) {
         <span class="form-hint">填寫後卡片會顯示「上傳照片到 pCloud」按鈕（若留空，將自動套用 <code>config.js</code> 內的預設收圖連結）。</span>
       </div>
 
-      ${!existing ? `
-        <div class="form-group">
-          <label class="form-label">🖼️ pCloud 精選照片直連網址（選填，一行一張）</label>
-          <textarea class="textarea" name="initialPhotos" placeholder="支援批次貼上多行網址，也可在後方加「| 圖說」：&#10;https://filedn.com/.../photo1.jpg | 草皮大合照&#10;https://filedn.com/.../photo2.jpg"></textarea>
-          <span class="form-hint">貼在這裡的照片會在 App 內直接顯示縮圖牆，並支援每張單獨點讚與留言！</span>
-        </div>
-      ` : ''}
-
       <div class="form-group">
         <label class="form-label">旅程心得／文字紀錄</label>
         <textarea class="textarea" name="note" placeholder="寫下這趟最難忘的趣事或下次再去的筆記...">${escapeHtml(initNote)}</textarea>
