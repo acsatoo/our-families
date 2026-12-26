@@ -508,10 +508,15 @@ document.addEventListener('submit', async (e) => {
       .map((s) => s.trim())
       .filter(Boolean);
     const dateOptions = Array.from(new Set([...calendarDates, ...extraDates]));
+    const deadlineDate = String(fd.get('deadlineDate') || '').trim();
+    const deadlineTime = String(fd.get('deadlineTime') || '').trim();
+    const deadline = deadlineDate
+      ? (deadlineTime ? `${deadlineDate} ${deadlineTime}` : deadlineDate)
+      : '';
     const event = {
       title: fd.get('title'),
       type: fd.get('type'),
-      deadline: fd.get('deadline'),
+      deadline,
       fixedDate: fd.get('fixedDate'),
       dateOptions,
       candidateIds: fd.getAll('candidateIds'),

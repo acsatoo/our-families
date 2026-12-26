@@ -242,6 +242,20 @@ function parseCalendarDateRange(dateStr, fallbackTitle = '') {
   if (!raw) return '';
 
   const pad2 = (n) => String(n).padStart(2, '0');
+  const fmtYmd = (d) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+
+  // 支援多日行程區間（例如：2027/2/27 (六) ～ 2027/3/1 (一)（3天））
+  const rangeParts = raw.split(/[～~]/);
+  if (rangeParts.length === 2) {
+    const startMatch = rangeParts[0].match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+    const endMatch = rangeParts[1].match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+    if (startMatch && endMatch) {
+      const sDate = new Date(Number(startMatch[1]), Number(startMatch[2]) - 1, Number(startMatch[3]));
+      const eDate = new Date(Number(endMatch[1]), Number(endMatch[2]) - 1, Number(endMatch[3]) + 1);
+      if (eDate > sDate) return `${fmtYmd(sDate)}/${fmtYmd(eDate)}`;
+    }
+  }
+
   let year;
   let month;
   let day;

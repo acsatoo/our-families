@@ -1574,6 +1574,48 @@ a:hover {
   box-shadow: 0 2px 8px rgba(217, 107, 67, 0.28);
 }
 
+.cal-day.in-range {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary-dark);
+}
+
+.cal-duration-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cal-quick-days {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.cal-days-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.cal-step-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 0.95rem;
+  border-radius: 8px;
+}
+
+.cal-days-val {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+  min-width: 36px;
+  text-align: center;
+}
+
 .cal-slot-bar {
   display: flex;
   align-items: center;

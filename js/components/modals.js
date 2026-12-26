@@ -167,12 +167,15 @@ function renderProposalModalBody(p, attachToEventId) {
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 const TIME_SLOTS = ['', '全天', '午餐', '晚餐'];
+const QUICK_DAYS = [1, 2, 3, 4, 5];
 
 let calState = {
   year: new Date().getFullYear(),
   month: new Date().getMonth(), // 0-indexed
+  durationDays: 1,
   slot: '',
-  selected: [], // array of { key: 'YYYY-MM-DD', label: 'YYYY/M/D (週)' }
+  // 每個已選「行程」：{ key: 'YYYY-MM-DD' (開始日), startKey, endKey, days, label, slot }
+  selected: [],
 };
 
 export function resetEventCalendar() {
@@ -180,6 +183,7 @@ export function resetEventCalendar() {
   calState = {
     year: now.getFullYear(),
     month: now.getMonth(),
+    durationDays: 1,
     slot: '',
     selected: [],
   };
@@ -189,11 +193,15 @@ export function getEventCalendarOptions() {
   return calState.selected
     .slice()
     .sort((a, b) => a.key.localeCompare(b.key))
-    .map((d) => (d.slot ? `${d.label} ${d.slot}` : d.label));
+    .map((d) => (d.days === 1 && d.slot ? `${d.label} ${d.slot}` : d.label));
 }
 
 function buildDateKey(y, m, d) {
   return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function dateObjToKey(dt) {
+  return buildDateKey(dt.getFullYear(), dt.getMonth(), dt.getDate());
 }
 
 function buildDateLabel(y, m, d) {
@@ -201,13 +209,39 @@ function buildDateLabel(y, m, d) {
   return `${y}/${m + 1}/${d} (${dow})`;
 }
 
+function buildTripOption(y, m, d, durationDays, slot) {
+  const startDt = new Date(y, m, d);
+  const startKey = dateObjToKey(startDt);
+  const startLabel = buildDateLabel(startDt.getFullYear(), startDt.getMonth(), startDt.getDate());
+  if (durationDays <= 1) {
+    return {
+      key: startKey,
+      startKey,
+      endKey: startKey,
+      days: 1,
+      label: startLabel,
+      slot,
+    };
+  }
+  const endDt = new Date(y, m, d + durationDays - 1);
+  const endKey = dateObjToKey(endDt);
+  const endLabel = buildDateLabel(endDt.getFullYear(), endDt.getMonth(), endDt.getDate());
+  return {
+    key: `${startKey}__${endKey}`,
+    startKey,
+    endKey,
+    days: durationDays,
+    label: `${startLabel} ～ ${endLabel}（${durationDays}天）`,
+    slot: '',
+  };
+}
+
 export function renderCalendarPickerHtml() {
-  const { year, month, slot, selected } = calState;
+  const { year, month, durationDays, slot, selected } = calState;
   const firstDow = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const today = new Date();
   const todayKey = buildDateKey(today.getFullYear(), today.getMonth(), today.getDate());
-  const selectedSet = new Map(selected.map((item) => [item.key, item]));
 
   const cells = [];
   for (let i = 0; i < firstDow; i += 1) {
@@ -218,11 +252,23 @@ export function renderCalendarPickerHtml() {
     const dow = (firstDow + d - 1) % 7;
     const isWeekend = dow === 0 || dow === 6;
     const isToday = key === todayKey;
-    const isSelected = selectedSet.has(key);
+
+    let isStart = false;
+    let isEnd = false;
+    let inRange = false;
+    selected.forEach((trip) => {
+      if (key >= trip.startKey && key <= trip.endKey) {
+        inRange = true;
+        if (key === trip.startKey) isStart = true;
+        if (key === trip.endKey) isEnd = true;
+      }
+    });
+
     const classes = ['cal-day'];
     if (isWeekend) classes.push('weekend');
     if (isToday) classes.push('today');
-    if (isSelected) classes.push('selected');
+    if (inRange) classes.push(isStart || isEnd ? 'selected' : 'in-range');
+
     cells.push(`
       <button
         type="button"
@@ -232,7 +278,8 @@ export function renderCalendarPickerHtml() {
         data-year="${year}"
         data-month="${month}"
         data-day="${d}"
-        aria-pressed="${isSelected ? 'true' : 'false'}"
+        aria-pressed="${inRange ? 'true' : 'false'}"
+        title="${durationDays > 1 ? `點擊設為 ${durationDays} 天行程的出發日` : '點擊選取／取消此日期'}"
       >${d}</button>
     `);
   }
@@ -241,6 +288,31 @@ export function renderCalendarPickerHtml() {
 
   return `
     <div class="cal-picker">
+      <div class="cal-duration-bar">
+        <span class="text-sm fw-bold">預計幾天：</span>
+        <div class="cal-quick-days">
+          ${QUICK_DAYS.map((n) => `
+            <button
+              type="button"
+              class="cal-slot-btn ${durationDays === n ? 'active' : ''}"
+              data-action="cal-set-days"
+              data-days="${n}"
+            >${n}天</button>
+          `).join('')}
+        </div>
+        <div class="cal-days-stepper">
+          <button type="button" class="stepper-btn cal-step-btn" data-action="cal-dec-days" aria-label="減少天數">−</button>
+          <span class="cal-days-val">${durationDays} 天</span>
+          <button type="button" class="stepper-btn cal-step-btn" data-action="cal-inc-days" aria-label="增加天數">＋</button>
+        </div>
+      </div>
+      <div class="form-hint mb-8">
+        ${durationDays === 1
+          ? '目前為「1 天行程」：點任一天即可加入候選日期（可多選）。'
+          : `目前為「${durationDays} 天行程」：點一下<strong>出發日</strong>，會自動框選連續 <strong>${durationDays} 天</strong>算成一個完整行程（可多選多個梯次）。`
+        }
+      </div>
+
       <div class="cal-head">
         <button type="button" class="icon-btn cal-nav" data-action="cal-prev-month" aria-label="上個月">${ICONS.chevLeft}</button>
         <div class="cal-title">${year} 年 ${month + 1} 月</div>
@@ -255,22 +327,24 @@ export function renderCalendarPickerHtml() {
         ${cells.join('')}
       </div>
 
-      <div class="cal-slot-bar">
-        <span class="text-muted" style="font-size:0.78rem;">點擊預設時段：</span>
-        ${TIME_SLOTS.map((s) => `
-          <button
-            type="button"
-            class="cal-slot-btn ${slot === s ? 'active' : ''}"
-            data-action="cal-set-slot"
-            data-slot="${escapeHtml(s)}"
-          >${s || '不限時段'}</button>
-        `).join('')}
-      </div>
+      ${durationDays === 1 ? `
+        <div class="cal-slot-bar">
+          <span class="text-muted" style="font-size:0.78rem;">點擊預設時段：</span>
+          ${TIME_SLOTS.map((s) => `
+            <button
+              type="button"
+              class="cal-slot-btn ${slot === s ? 'active' : ''}"
+              data-action="cal-set-slot"
+              data-slot="${escapeHtml(s)}"
+            >${s || '不限時段'}</button>
+          `).join('')}
+        </div>
+      ` : ''}
 
       ${sortedSelected.length > 0 ? `
         <div class="cal-selected-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <span class="text-sm fw-bold">已選 ${sortedSelected.length} 個日期</span>
+            <span class="text-sm fw-bold">已選 ${sortedSelected.length} 個${durationDays > 1 ? `（各 ${durationDays} 天）` : ''}候選行程</span>
             <button type="button" class="text-muted" style="font-size:0.78rem;text-decoration:underline;" data-action="cal-clear-dates">全部清除</button>
           </div>
           <div class="tag-row">
@@ -280,13 +354,13 @@ export function renderCalendarPickerHtml() {
                 class="cal-selected-chip"
                 data-action="cal-remove-day"
                 data-date-key="${item.key}"
-                title="點擊移除此日期"
-              >📅 ${escapeHtml(item.label)}${item.slot ? ` ${escapeHtml(item.slot)}` : ''} <span>✕</span></button>
+                title="點擊移除此行程"
+              >📅 ${escapeHtml(item.label)}${item.days === 1 && item.slot ? ` ${escapeHtml(item.slot)}` : ''} <span>✕</span></button>
             `).join('')}
           </div>
         </div>
       ` : `
-        <div class="form-hint mt-8">直接在上方月曆點選多個可行日期，點已選日期可取消。</div>
+        <div class="form-hint mt-8">尚未選擇任何行程；必須滿足 ${durationDays} 天才算一個候選行程喔！</div>
       `}
     </div>
   `;
@@ -295,6 +369,15 @@ export function renderCalendarPickerHtml() {
 export function updateCalendarMount() {
   const mount = document.getElementById('cal-picker-mount');
   if (mount) mount.innerHTML = renderCalendarPickerHtml();
+}
+
+function setDurationDays(nextDays) {
+  const clamped = Math.max(1, Math.min(30, Number(nextDays) || 1));
+  if (clamped === calState.durationDays) return;
+  calState.durationDays = clamped;
+  // 天數改變後清除不符合天數的已選行程
+  calState.selected = calState.selected.filter((item) => item.days === clamped);
+  updateCalendarMount();
 }
 
 export function handleCalendarAction(action, dataset) {
@@ -316,22 +399,36 @@ export function handleCalendarAction(action, dataset) {
     updateCalendarMount();
     return true;
   }
+  if (action === 'cal-set-days') {
+    setDurationDays(dataset.days);
+    return true;
+  }
+  if (action === 'cal-inc-days') {
+    setDurationDays(calState.durationDays + 1);
+    return true;
+  }
+  if (action === 'cal-dec-days') {
+    setDurationDays(calState.durationDays - 1);
+    return true;
+  }
   if (action === 'cal-set-slot') {
     calState.slot = dataset.slot || '';
     updateCalendarMount();
     return true;
   }
   if (action === 'cal-toggle-day') {
-    const key = dataset.dateKey;
-    const idx = calState.selected.findIndex((item) => item.key === key);
+    const trip = buildTripOption(
+      Number(dataset.year),
+      Number(dataset.month),
+      Number(dataset.day),
+      calState.durationDays,
+      calState.slot
+    );
+    const idx = calState.selected.findIndex((item) => item.key === trip.key);
     if (idx >= 0) {
       calState.selected.splice(idx, 1);
     } else {
-      calState.selected.push({
-        key,
-        label: buildDateLabel(Number(dataset.year), Number(dataset.month), Number(dataset.day)),
-        slot: calState.slot,
-      });
+      calState.selected.push(trip);
     }
     updateCalendarMount();
     return true;
@@ -358,18 +455,21 @@ function renderCreateEventModalBody() {
         <input class="input" name="title" required placeholder="例如：2027 二月春節後聚餐、三月賞櫻出遊" />
       </div>
 
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">類型</label>
-          <select class="select" name="type">
-            <option value="dining">🍽️ 聚餐</option>
-            <option value="outing">🏕️ 出遊</option>
-          </select>
+      <div class="form-group">
+        <label class="form-label">類型</label>
+        <select class="select" name="type">
+          <option value="dining">🍽️ 聚餐</option>
+          <option value="outing">🏕️ 出遊</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">投票截止日期與時間（選填）</label>
+        <div class="form-row">
+          <input class="input" type="date" name="deadlineDate" />
+          <input class="input" type="time" name="deadlineTime" value="21:00" />
         </div>
-        <div class="form-group">
-          <label class="form-label">投票截止時間（選填）</label>
-          <input class="input" name="deadline" placeholder="例如：1/10 21:00" />
-        </div>
+        <span class="form-hint">直接點選截止日期，預設時間 21:00（可自行調整）。</span>
       </div>
 
       <div class="form-group">
