@@ -2,6 +2,7 @@ import { store } from './state.js';
 import { getGasUrl, isDemoMode, resetDemoDatabase, setGasUrl } from './api.js';
 import { ICONS } from './icons.js';
 import {
+  DECLINE_MARKER,
   buildLineInviteText,
   buildLineNudgeText,
   buildLineSettledText,
@@ -186,6 +187,7 @@ document.addEventListener('click', async (e) => {
       break;
 
     case 'nav':
+      if (target.dataset.tab === 'events') store.selectedEventId = '';
       store.setTab(target.dataset.tab);
       break;
 
@@ -195,8 +197,46 @@ document.addEventListener('click', async (e) => {
 
     case 'filter-events':
       store.eventFilter = target.dataset.filter;
+      store.selectedEventId = '';
       store.notify();
       break;
+
+    case 'open-event-detail':
+      store.selectedEventId = target.dataset.eventId;
+      store.notify();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      break;
+
+    case 'close-event-detail':
+      store.selectedEventId = '';
+      store.notify();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      break;
+
+    case 'choose-attend-join': {
+      const draft = getVoteDraft(target.dataset.eventId);
+      draft.rsvpChoice = 'join';
+      draft.editing = true;
+      store.notify();
+      break;
+    }
+
+    case 'submit-decline': {
+      const eventId = target.dataset.eventId;
+      await store.runAction(
+        'submitVote',
+        { eventId, rankedIds: [DECLINE_MARKER], availableDates: [] },
+        '已登記「這次不參加」，感謝回覆！'
+      );
+      store.voteDrafts[eventId] = {
+        rsvpChoice: 'decline',
+        rankedIds: [],
+        availableDates: [],
+        editing: false,
+      };
+      store.notify();
+      break;
+    }
 
     case 'filter-proposals':
       store.proposalFilter = target.dataset.filter;
@@ -262,6 +302,7 @@ document.addEventListener('click', async (e) => {
 
     case 'start-edit-vote': {
       const draft = getVoteDraft(target.dataset.eventId);
+      draft.rsvpChoice = 'join';
       draft.editing = true;
       store.notify();
       break;
@@ -357,6 +398,8 @@ document.addEventListener('click', async (e) => {
     case 'delete-event':
       if (!confirm('確定要刪除這場投票活動嗎？')) return;
       await store.runAction('deleteEvent', { eventId: target.dataset.eventId }, '已刪除活動');
+      store.selectedEventId = '';
+      store.notify();
       break;
 
     case 'open-rsvp-modal':

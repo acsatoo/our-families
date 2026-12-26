@@ -1,6 +1,7 @@
 import { store } from '../state.js';
 import { ICONS } from '../icons.js';
 import {
+  DECLINE_MARKER,
   RANK_MEDALS,
   RANK_POINTS,
   averageRating,
@@ -8,7 +9,8 @@ import {
   computeDateScores,
   computeEventScores,
   escapeHtml,
-  getAllMembers,
+  getEventParticipationCounts,
+  getMemberVoteStatus,
   memberDisplayName,
   parseEventNote,
   safeUrl,
@@ -21,10 +23,15 @@ export function getVoteDraft(eventId) {
     const myVote = (store.data?.votes || []).find(
       (v) => v.eventId === eventId && v.memberId === store.memberId
     );
+    const status = getMemberVoteStatus(eventId, store.data?.votes, store.memberId);
+    const cleanRanked = myVote
+      ? (myVote.rankedIds || []).filter((id) => id !== DECLINE_MARKER)
+      : [];
     store.voteDrafts[eventId] = {
-      rankedIds: myVote ? [...(myVote.rankedIds || [])] : [],
+      rsvpChoice: status === 'joined' ? 'join' : (status === 'declined' ? 'decline' : ''),
+      rankedIds: cleanRanked,
       availableDates: myVote ? [...(myVote.availableDates || [])] : [],
-      editing: !myVote,
+      editing: status === 'pending',
     };
   }
   return store.voteDrafts[eventId];
@@ -32,6 +39,29 @@ export function getVoteDraft(eventId) {
 
 export function renderEventsTab() {
   const { events = [], proposals = [], families = [], votes = [], rsvps = [], memories = [] } = store.data;
+
+  // 若已點選單一活動，顯示完整細節頁（附返回列表按鈕）
+  if (store.selectedEventId) {
+    const selectedEvent = events.find((e) => e.id === store.selectedEventId);
+    if (selectedEvent) {
+      return `
+        <div class="detail-topbar">
+          <button type="button" class="btn btn-soft btn-sm" data-action="close-event-detail">
+            ← 返回活動列表
+          </button>
+          <span class="badge ${selectedEvent.status === 'open' ? 'badge-open' : 'badge-closed'}">
+            ${selectedEvent.status === 'open' ? '進行中' : '已定案'}
+          </span>
+        </div>
+        ${selectedEvent.status === 'open'
+          ? renderOpenEventCard(selectedEvent, events, proposals, families, votes)
+          : renderClosedEventCard(selectedEvent, events, proposals, families, votes, rsvps, memories)
+        }
+      `;
+    }
+    store.selectedEventId = '';
+  }
+
   const openEvents = events.filter((e) => e.status === 'open');
   const closedEvents = events.filter((e) => e.status === 'closed');
   const shown = store.eventFilter === 'closed' ? closedEvents : openEvents;
@@ -40,7 +70,7 @@ export function renderEventsTab() {
     <div class="section-head">
       <div>
         <h2 class="section-title">🗳️ 投票活動</h2>
-        <p class="section-sub">以大人為單位一家兩票，點選前 3 志願計分</p>
+        <p class="section-sub">點選活動查看詳情・有參加才進入地點與時間票選</p>
       </div>
       <button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">
         ${ICONS.plus} 發起投票
@@ -65,38 +95,121 @@ export function renderEventsTab() {
           ${store.eventFilter === 'open' ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">${ICONS.plus} 發起新投票</button>` : ''}
         </div>
       `
-      : shown.map((ev) => ev.status === 'open'
-        ? renderOpenEventCard(ev, events, proposals, families, votes)
-        : renderClosedEventCard(ev, events, proposals, families, votes, rsvps, memories)
-      ).join('')
+      : `
+        <div class="event-compact-list">
+          ${shown.map((ev) => renderCompactEventCard(ev, events, proposals, families, votes, rsvps)).join('')}
+        </div>
+      `
     }
   `;
 }
 
+function renderCompactEventCard(event, allEvents, proposals, families, votes, rsvps) {
+  const { parentEventId } = parseEventNote(event.note);
+  const parentEvent = parentEventId ? allEvents.find((e) => e.id === parentEventId) : null;
+
+  if (event.status === 'open') {
+    const counts = getEventParticipationCounts(event.id, families, votes);
+    const myStatus = getMemberVoteStatus(event.id, votes, store.memberId);
+    const pct = counts.total ? Math.round((counts.responded / counts.total) * 100) : 0;
+    const statusPill = myStatus === 'joined'
+      ? `<span class="voter-pill done">✓ 已參加並投票</span>`
+      : myStatus === 'declined'
+        ? `<span class="voter-pill declined">本次不參加</span>`
+        : `<span class="voter-pill pending">尚未回覆</span>`;
+
+    return `
+      <button
+        type="button"
+        class="event-compact-card"
+        data-action="open-event-detail"
+        data-event-id="${escapeHtml(event.id)}"
+      >
+        <div class="event-compact-top">
+          <div style="min-width:0;text-align:left;">
+            <div class="tag-row mb-8">
+              <span class="badge ${event.type === 'outing' ? 'badge-outing' : 'badge-dining'}">${typeEmoji(event.type)} ${typeLabel(event.type)}</span>
+              ${parentEvent ? `<span class="badge badge-visited">↳ ${escapeHtml(parentEvent.title)}</span>` : ''}
+            </div>
+            <div class="event-compact-title">${escapeHtml(event.title)}</div>
+            <div class="event-compact-meta">
+              ${event.deadline ? `<span>⏰ 截止 ${escapeHtml(event.deadline)}</span>` : ''}
+              <span>已回覆 <strong>${counts.responded} / ${counts.total}</strong> 人（參加 ${counts.joined}）</span>
+            </div>
+          </div>
+          <span class="event-compact-arrow" aria-hidden="true">${ICONS.chevRight}</span>
+        </div>
+        <div class="progress-bar-track" style="margin:8px 0 6px;">
+          <div class="progress-bar-fill" style="width:${pct}%;"></div>
+        </div>
+        <div class="event-compact-bottom">
+          ${statusPill}
+          <span class="text-muted" style="font-size:0.78rem;">點擊進入查看＆投票 ›</span>
+        </div>
+      </button>
+    `;
+  }
+
+  // 已定案活動精簡卡
+  const winner = proposals.find((p) => p.id === event.settledProposalId);
+  const eventRsvps = rsvps.filter((r) => r.eventId === event.id);
+  const totalAdults = eventRsvps.reduce((s, r) => s + (r.adults || 0), 0);
+  const totalKids = eventRsvps.reduce((s, r) => s + (r.kids || 0), 0);
+  const childCount = allEvents.filter((e) => parseEventNote(e.note).parentEventId === event.id).length;
+
+  return `
+    <button
+      type="button"
+      class="event-compact-card closed"
+      data-action="open-event-detail"
+      data-event-id="${escapeHtml(event.id)}"
+    >
+      <div class="event-compact-top">
+        <div style="min-width:0;text-align:left;">
+          <div class="tag-row mb-8">
+            <span class="badge ${event.type === 'outing' ? 'badge-outing' : 'badge-dining'}">${typeEmoji(event.type)} ${typeLabel(event.type)}</span>
+            <span class="badge badge-closed">已定案</span>
+            ${childCount > 0 ? `<span class="badge badge-visited">🧩 ${childCount} 個延伸投票</span>` : ''}
+          </div>
+          <div class="event-compact-title">${escapeHtml(event.title)}</div>
+          <div class="event-compact-meta">
+            <span>🏆 ${winner ? escapeHtml(winner.title) : '已結算'}</span>
+            <span>📅 ${escapeHtml(event.settledDate || event.fixedDate || '日期待定')}</span>
+          </div>
+        </div>
+        <span class="event-compact-arrow" aria-hidden="true">${ICONS.chevRight}</span>
+      </div>
+      <div class="event-compact-bottom" style="margin-top:8px;">
+        <span class="voter-pill done">出席 ${totalAdults} 大 ${totalKids} 小</span>
+        <span class="text-muted" style="font-size:0.78rem;">點擊看詳情／日曆／子投票 ›</span>
+      </div>
+    </button>
+  `;
+}
+
 function renderParticipationTracker(event, families, votes) {
-  const members = getAllMembers(families);
-  const votedSet = new Set(
-    votes
-      .filter((v) => v.eventId === event.id && ((v.rankedIds?.length || 0) > 0 || (v.availableDates?.length || 0) > 0))
-      .map((v) => v.memberId)
-  );
-  const pct = members.length ? Math.round((votedSet.size / members.length) * 100) : 0;
+  const counts = getEventParticipationCounts(event.id, families, votes);
+  const pct = counts.total ? Math.round((counts.responded / counts.total) * 100) : 0;
 
   return `
     <div class="participation-box">
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.86rem;">
-        <span class="fw-bold">投票進度（公開已投／未投）</span>
-        <span class="fw-bold" style="color:var(--forest-dark);">${votedSet.size} / ${members.length} 位大人</span>
+        <span class="fw-bold">回覆進度（參加 ${counts.joined}・不參加 ${counts.declined}）</span>
+        <span class="fw-bold" style="color:var(--forest-dark);">${counts.responded} / ${counts.total} 位大人</span>
       </div>
       <div class="progress-bar-track">
         <div class="progress-bar-fill" style="width:${pct}%;"></div>
       </div>
       <div class="family-voter-rows">
         ${families.map((f) => {
-          const dadId = `${f.id}_dad`;
-          const momId = `${f.id}_mom`;
-          const dadDone = votedSet.has(dadId);
-          const momDone = votedSet.has(momId);
+          const dadStatus = getMemberVoteStatus(event.id, votes, `${f.id}_dad`);
+          const momStatus = getMemberVoteStatus(event.id, votes, `${f.id}_mom`);
+          const badgeFor = (name, roleIcon, status) => {
+            const label = name === '待定' ? `${roleIcon} 待定` : escapeHtml(name);
+            if (status === 'joined') return `<span class="voter-pill done">${label} 參加✓</span>`;
+            if (status === 'declined') return `<span class="voter-pill declined">${label} 不參加</span>`;
+            return `<span class="voter-pill pending">${label} 待回覆</span>`;
+          };
           return `
             <div class="family-voter-row">
               <span style="display:flex;align-items:center;gap:6px;font-weight:600;">
@@ -104,8 +217,8 @@ function renderParticipationTracker(event, families, votes) {
                 ${escapeHtml(f.name)}
               </span>
               <span style="display:flex;gap:6px;">
-                <span class="voter-pill ${dadDone ? 'done' : 'pending'}">${f.dadName === '待定' ? '👨 待定' : escapeHtml(f.dadName)} ${dadDone ? '✓' : '待投'}</span>
-                <span class="voter-pill ${momDone ? 'done' : 'pending'}">${f.momName === '待定' ? '👩 待定' : escapeHtml(f.momName)} ${momDone ? '✓' : '待投'}</span>
+                ${badgeFor(f.dadName, '👨', dadStatus)}
+                ${badgeFor(f.momName, '👩', momStatus)}
               </span>
             </div>
           `;
@@ -117,9 +230,11 @@ function renderParticipationTracker(event, families, votes) {
 
 function renderOpenEventCard(event, allEvents, proposals, families, votes) {
   const myVote = votes.find((v) => v.eventId === event.id && v.memberId === store.memberId);
-  const hasVoted = Boolean(myVote && ((myVote.rankedIds?.length || 0) > 0 || (myVote.availableDates?.length || 0) > 0));
+  const myStatus = getMemberVoteStatus(event.id, votes, store.memberId);
+  const hasJoined = myStatus === 'joined';
+  const hasDeclined = myStatus === 'declined';
   const draft = getVoteDraft(event.id);
-  const isEditing = !hasVoted || draft.editing;
+  const isEditing = myStatus === 'pending' || draft.editing;
   const canManage = event.createdBy === store.memberId || store.isAdmin();
   const { parentEventId, note: displayNote } = parseEventNote(event.note);
   const parentEvent = parentEventId ? allEvents.find((e) => e.id === parentEventId) : null;
@@ -127,6 +242,27 @@ function renderOpenEventCard(event, allEvents, proposals, families, votes) {
   const candidates = (event.candidateIds || [])
     .map((id) => proposals.find((p) => p.id === id))
     .filter(Boolean);
+
+  let bodySection = '';
+  if (hasDeclined && !draft.editing) {
+    bodySection = `
+      <div class="blind-banner" style="background:var(--bg-soft);border-color:var(--border-strong);color:var(--ink-secondary);">
+        <span>🙏</span>
+        <div style="flex:1;">
+          <strong>你已回覆這次不參加</strong>（不會出現在催票名單中）。
+          <div class="mt-8">
+            <button type="button" class="btn btn-forest btn-xs" data-action="choose-attend-join" data-event-id="${escapeHtml(event.id)}">
+              改為參加並投票
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (isEditing) {
+    bodySection = renderVotingForm(event, candidates, draft, hasJoined);
+  } else {
+    bodySection = renderLiveResults(event, proposals, families, votes, myVote);
+  }
 
   return `
     <article class="card card-accent-orange" data-event-id="${escapeHtml(event.id)}">
@@ -159,10 +295,7 @@ function renderOpenEventCard(event, allEvents, proposals, families, votes) {
 
       ${renderParticipationTracker(event, families, votes)}
 
-      ${isEditing
-        ? renderVotingForm(event, candidates, draft, hasVoted)
-        : renderLiveResults(event, proposals, families, votes, myVote)
-      }
+      ${bodySection}
 
       <div class="divider"></div>
       <div class="btn-row" style="justify-content:space-between;align-items:center;">
@@ -186,9 +319,45 @@ function renderOpenEventCard(event, allEvents, proposals, families, votes) {
 
 function renderVotingForm(event, candidates, draft, hasVoted) {
   const hasDateOptions = Array.isArray(event.dateOptions) && event.dateOptions.length > 0;
+  const choseJoin = draft.rsvpChoice === 'join';
+
+  // 第一步：先選擇「參加」或「不參加」；選擇參加後才展開時間與地點投票
+  if (!choseJoin) {
+    return `
+      <div class="attend-gate">
+        <div class="form-label" style="margin-bottom:4px;">步驟 1：你會參加這次活動嗎？</div>
+        <div class="form-hint" style="margin-bottom:10px;">選擇「我要參加」才會進入時間與地點投票；選擇不參加會直接登記完成，不再催票。</div>
+        <div class="attend-btn-row">
+          <button
+            type="button"
+            class="btn btn-forest"
+            style="flex:1;"
+            data-action="choose-attend-join"
+            data-event-id="${escapeHtml(event.id)}"
+          >
+            🙋 我要參加
+          </button>
+          <button
+            type="button"
+            class="btn btn-soft"
+            style="flex:1;"
+            data-action="submit-decline"
+            data-event-id="${escapeHtml(event.id)}"
+            ${store.syncing ? 'disabled' : ''}
+          >
+            🙏 這次不參加
+          </button>
+        </div>
+      </div>
+    `;
+  }
 
   return `
     ${!hasVoted ? `
+      <div class="attend-selected-bar">
+        <span class="fw-bold text-sm" style="color:var(--forest-dark);">✓ 你選擇了「我要參加」，請繼續票選時間與地點</span>
+        <button type="button" class="btn btn-soft btn-xs" data-action="submit-decline" data-event-id="${escapeHtml(event.id)}">改為不參加</button>
+      </div>
       <div class="blind-banner">
         <span>${ICONS.lock}</span>
         <span><strong>防跟風機制：</strong>完成並送出你的投票後，即可立刻查看目前總分與各家志願分布！</span>
@@ -275,6 +444,9 @@ function renderVotingForm(event, candidates, draft, hasVoted) {
         ${hasVoted ? '更新我的投票' : '送出我的投票並看戰況'}
       </button>
       ${hasVoted ? `
+        <button type="button" class="btn btn-soft" data-action="submit-decline" data-event-id="${escapeHtml(event.id)}">
+          改為不參加
+        </button>
         <button type="button" class="btn btn-soft" data-action="cancel-edit-vote" data-event-id="${escapeHtml(event.id)}">
           取消
         </button>
@@ -471,9 +643,9 @@ function renderClosedEventCard(event, allEvents, proposals, families, votes, rsv
                     <button
                       type="button"
                       class="btn btn-soft btn-xs"
-                      data-action="filter-events"
-                      data-filter="${ce.status === 'open' ? 'open' : 'closed'}"
-                    >前往</button>
+                      data-action="open-event-detail"
+                      data-event-id="${escapeHtml(ce.id)}"
+                    >查看</button>
                   </div>
                 `;
               }).join('')}

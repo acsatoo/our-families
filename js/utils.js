@@ -48,6 +48,34 @@ export const FAMILY_COLORS = [
 
 export const RANK_POINTS = [3, 2, 1];
 export const RANK_MEDALS = ['🥇', '🥈', '🥉'];
+export const DECLINE_MARKER = '__DECLINE__';
+
+export function getMemberVoteStatus(eventId, votes, memberId) {
+  const v = (votes || []).find((x) => x.eventId === eventId && x.memberId === memberId);
+  if (!v) return 'pending';
+  const ranked = Array.isArray(v.rankedIds) ? v.rankedIds : [];
+  if (ranked.length === 1 && ranked[0] === DECLINE_MARKER) return 'declined';
+  if (ranked.length > 0 || (Array.isArray(v.availableDates) && v.availableDates.length > 0)) return 'joined';
+  return 'pending';
+}
+
+export function getEventParticipationCounts(eventId, families, votes) {
+  const members = getAllMembers(families);
+  let joined = 0;
+  let declined = 0;
+  members.forEach((m) => {
+    const st = getMemberVoteStatus(eventId, votes, m.id);
+    if (st === 'joined') joined += 1;
+    else if (st === 'declined') declined += 1;
+  });
+  return {
+    total: members.length,
+    joined,
+    declined,
+    responded: joined + declined,
+    pending: members.length - joined - declined,
+  };
+}
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -254,23 +282,19 @@ export function buildLineInviteText(event, proposals) {
 
 export function buildLineNudgeText(event, families, votes) {
   const members = getAllMembers(families);
-  const votedSet = new Set(
-    votes
-      .filter((v) => v.eventId === event.id && ((v.rankedIds?.length || 0) > 0 || (v.availableDates?.length || 0) > 0))
-      .map((v) => v.memberId)
-  );
-  const pending = members.filter((m) => !votedSet.has(m.id));
+  const counts = getEventParticipationCounts(event.id, families, votes);
+  const pending = members.filter((m) => getMemberVoteStatus(event.id, votes, m.id) === 'pending');
   if (pending.length === 0) {
-    return `🎉【我們這幾家】${event.title} 全部爸媽都完成投票囉！可以準備開票定案啦～\n👉 ${getShareUrl()}`;
+    return `🎉【我們這幾家】${event.title} 全部爸媽都完成回覆囉（參加 ${counts.joined} / 不參加 ${counts.declined}）！可以準備開票定案啦～\n👉 ${getShareUrl()}`;
   }
-  const pendingNames = pending.map((m) => m.name).join('、');
+  const pendingNames = pending.map((m) => memberDisplayName(families, m.id)).join('、');
   return [
-    `⏰【催票提醒】「${event.title}」還差以下幾位大人還沒投喔：`,
+    `⏰【催票提醒】「${event.title}」還差以下幾位大人還沒回覆喔：`,
     `👉 ${pendingNames}`,
-    `目前已投：${votedSet.size} / ${members.length} 票`,
+    `目前已回覆：${counts.responded} / ${counts.total} 人（參加 ${counts.joined}・不參加 ${counts.declined}）`,
     event.deadline ? `截止時間：${event.deadline}` : '',
     '',
-    `快來選你的前 3 志願：${getShareUrl()}`,
+    `快來選擇是否參加＆投票：${getShareUrl()}`,
   ].filter(Boolean).join('\n');
 }
 

@@ -27,10 +27,11 @@ export const store = {
   data: null,
   activeTab: 'events', // events | proposals | memories | settings
   eventFilter: 'open', // open | closed
+  selectedEventId: '', // 空字串 = 精簡活動列表；有值 = 單一活動詳細頁
   proposalFilter: 'all', // all | dining | outing | unvisited
   proposalTag: '',
   syncing: false,
-  // 每個活動尚未送出前的草稿選取狀態：{ [eventId]: { rankedIds: [], availableDates: [], editing: false } }
+  // 每個活動尚未送出前的草稿選取狀態：{ [eventId]: { rsvpChoice: ''|'join'|'decline', rankedIds: [], availableDates: [], editing: false } }
   voteDrafts: {},
   // 目前開啟的燈箱：{ memoryId, photoIndex } | null
   lightbox: null,

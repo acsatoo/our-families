@@ -1,4 +1,4 @@
-const CACHE_NAME = 'our-families-v9';
+const CACHE_NAME = 'our-families-v10';
 const SHELL_ASSETS = [
   './',
   './index.html',

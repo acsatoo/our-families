@@ -1713,3 +1713,115 @@ a:hover {
   border-radius: 10px;
   padding: 8px 10px;
 }
+
+/* Compact event list & detail view */
+.detail-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.event-compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.event-compact-card {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--primary);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.event-compact-card.closed {
+  border-left-color: var(--forest);
+}
+
+.event-compact-card:hover {
+  background: var(--card-hover);
+  box-shadow: var(--shadow-md);
+}
+
+.event-compact-card:active {
+  transform: scale(0.99);
+}
+
+.event-compact-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.event-compact-title {
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.event-compact-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  margin-top: 4px;
+}
+
+.event-compact-arrow {
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.event-compact-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.voter-pill.declined {
+  background: var(--bg-soft);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-strong);
+}
+
+/* Attend / Decline gate before voting */
+.attend-gate {
+  background: var(--bg);
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  margin: 10px 0;
+}
+
+.attend-btn-row {
+  display: flex;
+  gap: 10px;
+}
+
+.attend-selected-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--forest-soft);
+  border: 1px solid var(--forest-border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
