@@ -6,6 +6,7 @@ import {
   computeDateScores,
   computeEventScores,
   escapeHtml,
+  parseMemoryNote,
   typeEmoji,
   typeLabel,
 } from '../utils.js';
@@ -779,6 +780,7 @@ function renderMemoryModalBody(existing, fromEvent) {
   const initDate = existing?.date || (fromEvent?.settledDate || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
   const initLocation = existing?.location || (winnerProp ? `${winnerProp.region ? winnerProp.region + '・' : ''}${winnerProp.title}` : '');
   const initFamilies = existing?.familyIds || families.map((f) => f.id);
+  const { pcloudUploadUrl: initUploadUrl, note: initNote } = parseMemoryNote(existing?.note || '');
 
   return `
     <form id="memory-form" data-memory-id="${escapeHtml(existing?.id || '')}" data-event-id="${escapeHtml(existing?.eventId || fromEvent?.id || '')}">
@@ -825,7 +827,13 @@ function renderMemoryModalBody(existing, fromEvent) {
       <div class="form-group">
         <label class="form-label">☁️ pCloud 完整相簿連結（共享資料夾網址，選填）</label>
         <input class="input" type="url" name="pcloudAlbumUrl" placeholder="https://u.pcloud.link/publink/show?code=..." value="${escapeHtml(existing?.pcloudAlbumUrl || '')}" />
-        <span class="form-hint">家人點擊「前往 pCloud 看完整原圖」會直接開啟這個相簿下載原圖。</span>
+        <span class="form-hint">家人點擊「看完整原圖相簿」會直接開啟這個相簿下載原圖。</span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">📤 pCloud 收圖連結（File Request 上傳網址，選填）</label>
+        <input class="input" type="url" name="pcloudUploadUrl" placeholder="https://u.pcloud.link/publink/show?code=..." value="${escapeHtml(initUploadUrl)}" />
+        <span class="form-hint">填寫後卡片會顯示「上傳照片到 pCloud」按鈕（若留空，將自動套用 <code>config.js</code> 內的預設收圖連結）。</span>
       </div>
 
       ${!existing ? `
@@ -838,7 +846,7 @@ function renderMemoryModalBody(existing, fromEvent) {
 
       <div class="form-group">
         <label class="form-label">旅程心得／文字紀錄</label>
-        <textarea class="textarea" name="note" placeholder="寫下這趟最難忘的趣事或下次再去的筆記...">${escapeHtml(existing?.note || '')}</textarea>
+        <textarea class="textarea" name="note" placeholder="寫下這趟最難忘的趣事或下次再去的筆記...">${escapeHtml(initNote)}</textarea>
       </div>
 
       <button type="submit" class="btn btn-primary btn-block">${existing ? '儲存修改' : '建立旅遊回憶相簿'}</button>

@@ -7,6 +7,7 @@ import {
   buildLineSettledText,
   copyToClipboard,
   encodeEventNote,
+  encodeMemoryNote,
   escapeHtml,
   memberDisplayName,
   showToast,
@@ -635,7 +636,7 @@ document.addEventListener('submit', async (e) => {
       location: fd.get('location'),
       pcloudAlbumUrl: fd.get('pcloudAlbumUrl'),
       familyIds: fd.getAll('familyIds'),
-      note: fd.get('note'),
+      note: encodeMemoryNote(fd.get('pcloudUploadUrl'), fd.get('note')),
     };
     const initialPhotos = parsePhotoLines(fd.get('initialPhotos') || '');
     await store.runAction(

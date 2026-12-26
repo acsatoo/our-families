@@ -78,6 +78,25 @@ export function encodeEventNote(parentEventId, cleanNote) {
   return note ? `[[parent:${pid}]]\n${note}` : `[[parent:${pid}]]`;
 }
 
+const UPLOAD_MARKER_RE = /^\[\[upload:([^\]]+)\]\]\r?\n?/;
+
+export function parseMemoryNote(rawNote) {
+  const str = String(rawNote || '');
+  const match = str.match(UPLOAD_MARKER_RE);
+  if (!match) return { pcloudUploadUrl: '', note: str };
+  return {
+    pcloudUploadUrl: match[1].trim(),
+    note: str.replace(UPLOAD_MARKER_RE, ''),
+  };
+}
+
+export function encodeMemoryNote(pcloudUploadUrl, cleanNote) {
+  const note = String(cleanNote || '').trim();
+  const url = String(pcloudUploadUrl || '').trim();
+  if (!url) return note;
+  return note ? `[[upload:${url}]]\n${note}` : `[[upload:${url}]]`;
+}
+
 export function getAllMembers(families) {
   const list = [];
   (families || []).forEach((f) => {

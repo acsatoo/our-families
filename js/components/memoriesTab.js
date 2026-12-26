@@ -4,6 +4,7 @@ import {
   escapeHtml,
   formatShortTime,
   memberDisplayName,
+  parseMemoryNote,
   safeUrl,
   typeEmoji,
   typeLabel,
@@ -12,6 +13,7 @@ import {
 export function renderMemoriesTab() {
   const { memories = [], memoryPhotos = [], memoryComments = [], families = [] } = store.data;
   const sorted = [...memories].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const globalUploadUrl = String(window.APP_CONFIG?.PCLOUD_UPLOAD_URL || '').trim();
 
   return `
     <div class="section-head">
@@ -19,9 +21,21 @@ export function renderMemoriesTab() {
         <h2 class="section-title">📸 旅遊照片紀錄</h2>
         <p class="section-sub">串接 pCloud 精選直連照與完整相簿・每張照片皆可點讚留言</p>
       </div>
-      <button type="button" class="btn btn-primary btn-sm" data-action="open-memory-modal">
-        ${ICONS.plus} 新增回憶
-      </button>
+      <div class="btn-row">
+        ${globalUploadUrl ? `
+          <a
+            href="${escapeHtml(safeUrl(globalUploadUrl))}"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-forest btn-sm"
+          >
+            📤 上傳照片
+          </a>
+        ` : ''}
+        <button type="button" class="btn btn-primary btn-sm" data-action="open-memory-modal">
+          ${ICONS.plus} 新增回憶
+        </button>
+      </div>
     </div>
 
     ${sorted.length === 0
@@ -49,6 +63,8 @@ function renderMemoryCard(memory, allPhotos, allComments, families) {
     .map((fid) => families.find((f) => f.id === fid))
     .filter(Boolean);
 
+  const { pcloudUploadUrl, note: displayNote } = parseMemoryNote(memory.note);
+  const uploadUrl = pcloudUploadUrl || String(window.APP_CONFIG?.PCLOUD_UPLOAD_URL || '').trim();
   const gridClass = photos.length === 1 ? 'count-1' : photos.length === 2 ? 'count-2' : '';
 
   return `
@@ -78,17 +94,33 @@ function renderMemoryCard(memory, allPhotos, allComments, families) {
         </div>
       ` : ''}
 
-      ${memory.note ? `<p class="text-sm" style="margin:6px 0 10px;color:var(--ink-secondary);white-space:pre-line;">${escapeHtml(memory.note)}</p>` : ''}
+      ${displayNote ? `<p class="text-sm" style="margin:6px 0 10px;color:var(--ink-secondary);white-space:pre-line;">${escapeHtml(displayNote)}</p>` : ''}
 
-      ${memory.pcloudAlbumUrl ? `
-        <a
-          href="${escapeHtml(safeUrl(memory.pcloudAlbumUrl))}"
-          target="_blank"
-          rel="noopener"
-          class="btn btn-forest btn-sm btn-block mb-8"
-        >
-          ☁️ 前往 pCloud 看完整原圖相簿 ${ICONS.external}
-        </a>
+      ${(memory.pcloudAlbumUrl || uploadUrl) ? `
+        <div class="btn-row mb-8">
+          ${memory.pcloudAlbumUrl ? `
+            <a
+              href="${escapeHtml(safeUrl(memory.pcloudAlbumUrl))}"
+              target="_blank"
+              rel="noopener"
+              class="btn btn-forest btn-sm"
+              style="flex:1;"
+            >
+              ☁️ 看完整原圖相簿 ${ICONS.external}
+            </a>
+          ` : ''}
+          ${uploadUrl ? `
+            <a
+              href="${escapeHtml(safeUrl(uploadUrl))}"
+              target="_blank"
+              rel="noopener"
+              class="btn btn-primary btn-sm"
+              style="flex:1;"
+            >
+              📤 上傳照片到 pCloud ${ICONS.external}
+            </a>
+          ` : ''}
+        </div>
       ` : ''}
 
       ${photos.length > 0 ? `
