@@ -662,7 +662,7 @@ function renderCreateEventModalBody(meta = {}) {
 
       <div class="form-group">
         <label class="form-label">活動說明／給大家的話（選填）</label>
-        <textarea class="textarea" name="note" placeholder="例如：這趟希望車程 1.5 小時內、要有室內雨備～"></textarea>
+        <textarea class="textarea" name="note" placeholder="例如：這趟希望車程 1.5 小時內、要有室內雨備～">${escapeHtml(meta.suggestedNote || '')}</textarea>
       </div>
 
       <button type="submit" class="btn btn-primary btn-block">立即發起投票</button>
@@ -732,6 +732,37 @@ function renderSettleEventModalBody(event) {
         </div>
       ` : ''}
 
+      ${scores.length > 0 ? `
+        <div class="mb-8">
+          <div class="form-label mb-8">📊 地點投票結果總覽</div>
+          ${scores.map((s, idx) => `
+            <div class="score-row ${idx === 0 && s.points > 0 ? 'winner' : ''}" style="padding:8px 10px;margin-bottom:6px;">
+              <div class="score-top">
+                <span class="text-sm fw-bold">#${idx + 1} ${escapeHtml(s.proposal.title)}</span>
+                <span class="text-sm fw-bold" style="color:var(--primary-dark);">${s.points} 分</span>
+              </div>
+              <div class="text-muted" style="font-size:0.74rem;">第 1 志願 ${s.firstCount} 票・第 2 志願 ${s.secondCount} 票・第 3 志願 ${s.thirdCount} 票</div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      ${dateScores.length > 0 ? `
+        <div class="mb-8">
+          <div class="form-label mb-8">📅 日期投票結果總覽</div>
+          ${dateScores.map((ds, idx) => `
+            <div class="score-row ${idx === 0 && ds.count > 0 ? 'winner' : ''}" style="padding:8px 10px;margin-bottom:6px;">
+              <div class="score-top">
+                <span class="text-sm fw-bold">${escapeHtml(ds.option)}</span>
+                <span class="text-sm fw-bold" style="color:var(--forest-dark);">${ds.count} 人可</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      <div class="divider"></div>
+
       <div class="form-group">
         <label class="form-label">最終定案地點 *</label>
         <select class="select" name="settledProposalId" required>
@@ -749,9 +780,12 @@ function renderSettleEventModalBody(event) {
         ${dateScores.length ? `<span class="form-hint">日期投票最高票：${escapeHtml(dateScores[0].option)}（${dateScores[0].count} 人有空）</span>` : ''}
       </div>
 
-      <p class="text-muted">定案後會鎖定投票、自動更新該地點「上次去過日期」，並開放各家登記出席「幾大幾小」方便訂位。</p>
+      <p class="text-muted">確定方案後會鎖定投票、呈現最終結果，並開放各家確認最終參加人數（幾大幾小）與同步 Google 日曆。</p>
 
-      <button type="submit" class="btn btn-forest btn-block">確認結算並定案</button>
+      <div class="btn-row">
+        <button type="submit" class="btn btn-forest" style="flex:1;">✅ 確定方案並確認人數</button>
+        <button type="button" class="btn btn-outline" data-action="open-rerun-event" data-event-id="${escapeHtml(event.id)}">🔄 調整再投</button>
+      </div>
     </form>
   `;
 }

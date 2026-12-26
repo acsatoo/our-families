@@ -14,6 +14,7 @@ import {
   escapeHtml,
   getProposalInterestSummary,
   memberDisplayName,
+  parseEventNote,
   showToast,
 } from './utils.js';
 import { bindAuthEvents, renderAuthScreen } from './components/auth.js';
@@ -391,6 +392,27 @@ document.addEventListener('click', async (e) => {
       store.openModal('settle-event', { eventId: target.dataset.eventId });
       break;
 
+    case 'open-rerun-event': {
+      const ev = store.data.events.find((x) => x.id === target.dataset.eventId);
+      if (!ev) return;
+      const { parentEventId, allowedFamilyIds, note: cleanNote } = parseEventNote(ev.note);
+      const parentEv = parentEventId ? store.data.events.find((x) => x.id === parentEventId) : null;
+      const nextTitle = /（新一輪）$/.test(ev.title) ? ev.title : `${ev.title}（新一輪）`;
+      resetEventCalendar();
+      resetInlineCandidates();
+      store.openModal('create-event', {
+        parentEventId,
+        parentTitle: parentEv?.title || '',
+        allowedFamilyIds,
+        suggestedTitle: nextTitle,
+        suggestedType: ev.type,
+        suggestedFixedDate: ev.fixedDate || '',
+        preselectedCandidateIds: [...(ev.candidateIds || [])],
+        suggestedNote: cleanNote,
+      });
+      break;
+    }
+
     case 'reopen-event':
       if (!confirm('確定要重新開放這場活動的投票嗎？')) return;
       await store.runAction('reopenEvent', { eventId: target.dataset.eventId }, '已重新開放投票');
@@ -662,9 +684,10 @@ document.addEventListener('submit', async (e) => {
         settledProposalId: fd.get('settledProposalId'),
         settledDate: fd.get('settledDate'),
       },
-      '活動已定案！快來登記各家出席人數吧 🏆'
+      '方案已確定！請各家確認最終參加人數吧 🏆'
     );
     store.eventFilter = 'closed';
+    store.selectedEventId = form.dataset.eventId;
     store.closeModal();
     return;
   }

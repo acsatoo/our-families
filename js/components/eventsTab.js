@@ -328,16 +328,26 @@ function renderOpenEventCard(event, allEvents, proposals, families, votes) {
           ${ICONS.plus} 補充候選地點
         </button>
         ${canManage ? `
-          <div class="btn-row">
-            <button type="button" class="btn btn-forest btn-xs" data-action="open-settle-event" data-event-id="${escapeHtml(event.id)}">
-              🏆 結算定案
-            </button>
-            <button type="button" class="btn btn-danger btn-xs" data-action="delete-event" data-event-id="${escapeHtml(event.id)}">
-              刪除
-            </button>
-          </div>
+          <button type="button" class="btn btn-danger btn-xs" data-action="delete-event" data-event-id="${escapeHtml(event.id)}">
+            刪除活動
+          </button>
         ` : ''}
       </div>
+
+      ${canManage ? `
+        <div class="creator-decision-box">
+          <div class="fw-bold text-sm" style="margin-bottom:4px;">👑 發起者決策區（投票結果出來後可選擇）</div>
+          <div class="text-muted" style="font-size:0.78rem;margin-bottom:8px;">你可以直接呈現最終投票結果拍板地點與日期、調整內容重開新一輪投票，或確定方案後確認各家參加人數。</div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-forest btn-xs" style="flex:1;" data-action="open-settle-event" data-event-id="${escapeHtml(event.id)}">
+              📊 呈現結果並確定方案
+            </button>
+            <button type="button" class="btn btn-outline btn-xs" style="flex:1;" data-action="open-rerun-event" data-event-id="${escapeHtml(event.id)}">
+              🔄 調整內容再次投票
+            </button>
+          </div>
+        </div>
+      ` : ''}
     </article>
   `;
 }

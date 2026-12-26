@@ -1878,3 +1878,12 @@ a:hover {
   color: var(--ink);
   font-weight: 700;
 }
+
+/* Creator decision panel on open events */
+.creator-decision-box {
+  background: var(--forest-soft);
+  border: 1px solid var(--forest-border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-top: 12px;
+}
