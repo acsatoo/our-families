@@ -509,12 +509,15 @@ document.addEventListener('submit', async (e) => {
     const attachEventId = form.dataset.attachEventId || '';
     const existingId = form.dataset.proposalId || '';
     const tempId = existingId || `prop_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const regionSelect = String(fd.get('regionSelect') || '').trim();
+    const regionOther = String(fd.get('regionOther') || '').trim();
+    const region = regionSelect === '其他' ? regionOther : regionSelect;
     const proposal = {
       id: tempId,
       title: fd.get('title'),
       type: fd.get('type'),
       budget: fd.get('budget'),
-      region: fd.get('region'),
+      region,
       mapUrl: fd.get('mapUrl'),
       tags: fd.getAll('tags'),
       note: fd.get('note'),
@@ -712,6 +715,29 @@ document.addEventListener('submit', async (e) => {
       } catch (err) {
         showToast(err.message || '請重新輸入新試算表的群組暗號', 'error');
       }
+    }
+  }
+});
+
+/* ==================== Conditional Form Fields ==================== */
+
+document.addEventListener('change', (e) => {
+  const target = e.target;
+  if (!(target instanceof HTMLSelectElement)) return;
+  if (target.id === 'proposal-region-select') {
+    const otherInput = document.getElementById('proposal-region-other');
+    if (otherInput) {
+      const show = target.value === '其他';
+      otherInput.style.display = show ? '' : 'none';
+      if (show) otherInput.focus();
+    }
+  }
+  if (target.id === 'inline-cand-region-select') {
+    const otherInput = document.getElementById('inline-cand-region-other');
+    if (otherInput) {
+      const show = target.value === '其他';
+      otherInput.style.display = show ? '' : 'none';
+      if (show) otherInput.focus();
     }
   }
 });

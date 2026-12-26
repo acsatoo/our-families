@@ -3,6 +3,7 @@ import { ICONS } from '../icons.js';
 import {
   FAMILY_COLORS,
   PRESET_TAGS,
+  TAIWAN_CITIES,
   computeDateScores,
   computeEventScores,
   escapeHtml,
@@ -98,6 +99,10 @@ export function renderModal() {
 
 function renderProposalModalBody(p, attachToEventId) {
   const tags = p?.tags || [];
+  const rawRegion = String(p?.region || '').trim();
+  const isPresetCity = rawRegion && TAIWAN_CITIES.includes(rawRegion);
+  const isOtherRegion = rawRegion && !isPresetCity;
+  const selectedRegion = isPresetCity ? rawRegion : (isOtherRegion ? '其他' : '');
   return `
     <form id="proposal-form" data-proposal-id="${escapeHtml(p?.id || '')}" data-attach-event-id="${escapeHtml(attachToEventId)}">
       <div class="form-group">
@@ -125,8 +130,22 @@ function renderProposalModalBody(p, attachToEventId) {
       </div>
 
       <div class="form-group">
-        <label class="form-label">地區／縣市</label>
-        <input class="input" name="region" placeholder="例如：宜蘭礁溪、台北內湖" value="${escapeHtml(p?.region || '')}" />
+        <label class="form-label">地點／縣市</label>
+        <select class="select" name="regionSelect" id="proposal-region-select">
+          <option value="" ${selectedRegion === '' ? 'selected' : ''}>請選擇縣市（選填）</option>
+          ${TAIWAN_CITIES.map((city) => `
+            <option value="${escapeHtml(city)}" ${selectedRegion === city ? 'selected' : ''}>${escapeHtml(city)}</option>
+          `).join('')}
+          <option value="其他" ${selectedRegion === '其他' ? 'selected' : ''}>其他（自行填寫）</option>
+        </select>
+        <input
+          class="input mt-8"
+          id="proposal-region-other"
+          name="regionOther"
+          placeholder="請自行填寫地點（例如：日本沖繩、海外旅遊）"
+          value="${isOtherRegion ? escapeHtml(rawRegion) : ''}"
+          style="${isOtherRegion ? '' : 'display:none;'}"
+        />
       </div>
 
       <div class="form-group">
@@ -468,9 +487,20 @@ export function renderInlineCandidatesHtml() {
         </select>
       </div>
       <div class="inline-cand-row mt-8">
-        <input class="input" id="inline-cand-region" type="text" placeholder="地區或簡短備註（選填）" />
+        <select class="select" id="inline-cand-region-select" style="flex:1;">
+          <option value="">縣市（選填）</option>
+          ${TAIWAN_CITIES.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('')}
+          <option value="其他">其他（自行填寫）</option>
+        </select>
         <button type="button" class="btn btn-forest btn-sm" data-action="inline-cand-add" style="flex-shrink:0;">＋ 加入</button>
       </div>
+      <input
+        class="input mt-8"
+        id="inline-cand-region-other"
+        type="text"
+        placeholder="請自行填寫地點（例如：日本沖繩）"
+        style="display:none;"
+      />
       ${inlineCandidates.length > 0 ? `
         <div class="tag-row mt-8">
           ${inlineCandidates.map((c, idx) => `
@@ -492,7 +522,10 @@ export function handleInlineCandidateAction(action, dataset) {
   if (action === 'inline-cand-add') {
     const titleEl = document.getElementById('inline-cand-title');
     const typeEl = document.getElementById('inline-cand-type');
-    const regionEl = document.getElementById('inline-cand-region');
+    const regionSel = document.getElementById('inline-cand-region-select');
+    const regionOther = document.getElementById('inline-cand-region-other');
+    const selVal = (regionSel?.value || '').trim();
+    const region = selVal === '其他' ? (regionOther?.value || '').trim() : selVal;
     const title = (titleEl?.value || '').trim();
     if (!title) {
       titleEl?.focus();
@@ -502,7 +535,7 @@ export function handleInlineCandidateAction(action, dataset) {
       id: `prop_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       title,
       type: typeEl?.value === 'outing' ? 'outing' : 'dining',
-      region: (regionEl?.value || '').trim(),
+      region,
       mapUrl: '',
       budget: '',
       tags: [],
