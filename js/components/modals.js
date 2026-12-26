@@ -22,8 +22,11 @@ export function renderModal() {
   switch (m.type) {
     case 'proposal': {
       const existing = m.proposalId ? store.data.proposals.find((p) => p.id === m.proposalId) : null;
-      title = existing ? '編輯提案' : '✨ 新增提案到許願池';
-      body = renderProposalModalBody(existing, m.attachToEventId || '');
+      const asProposal = Boolean(m.asProposal);
+      title = existing
+        ? '編輯項目'
+        : (asProposal ? '💡 新增活動提案' : '⭐ 新增許願口袋名單');
+      body = renderProposalModalBody(existing, m.attachToEventId || '', asProposal);
       break;
     }
     case 'create-event': {
@@ -98,15 +101,16 @@ export function renderModal() {
   `;
 }
 
-function renderProposalModalBody(p, attachToEventId) {
+function renderProposalModalBody(p, attachToEventId, asProposal = false) {
   const tags = p?.tags || [];
   const rawRegion = String(p?.region || '').trim();
   const isPresetCity = rawRegion && TAIWAN_CITIES.includes(rawRegion);
   const isOtherRegion = rawRegion && !isPresetCity;
   const selectedRegion = isPresetCity ? rawRegion : (isOtherRegion ? '其他' : '');
-  const { whenText, note: initNote } = parseProposalNote(p?.note || '');
+  const { whenText, isActiveProposal, note: initNote } = parseProposalNote(p?.note || '');
+  const keepAsProposal = p ? isActiveProposal : asProposal;
   return `
-    <form id="proposal-form" data-proposal-id="${escapeHtml(p?.id || '')}" data-attach-event-id="${escapeHtml(attachToEventId)}">
+    <form id="proposal-form" data-proposal-id="${escapeHtml(p?.id || '')}" data-attach-event-id="${escapeHtml(attachToEventId)}" data-as-proposal="${keepAsProposal ? '1' : '0'}">
       <div class="form-group">
         <label class="form-label">提案標題／地點或想法 *</label>
         <input class="input" name="title" required placeholder="例如：苗栗飛牛牧場、二月找一天吃燒肉" value="${escapeHtml(p?.title || '')}" />
@@ -187,7 +191,7 @@ function renderProposalModalBody(p, attachToEventId) {
       </div>
 
       <button type="submit" class="btn btn-primary btn-block">
-        ${attachToEventId ? '新增提案並加入這場投票' : (p ? '儲存修改' : '丟進提案許願池')}
+        ${attachToEventId ? '新增並加入這場投票' : (p ? '儲存修改' : (keepAsProposal ? '發布至「1. 提案中」' : '收藏進許願池'))}
       </button>
     </form>
   `;

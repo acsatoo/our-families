@@ -15,6 +15,7 @@ import {
   getProposalInterestSummary,
   memberDisplayName,
   parseEventNote,
+  parseProposalNote,
   showToast,
 } from './utils.js';
 import { bindAuthEvents, renderAuthScreen } from './components/auth.js';
@@ -444,8 +445,35 @@ document.addEventListener('click', async (e) => {
       store.openModal('proposal', {
         proposalId: target.dataset.proposalId || '',
         attachToEventId: target.dataset.attachEventId || '',
+        asProposal: target.dataset.asProposal === '1',
       });
       break;
+
+    case 'promote-wishlist-to-proposal': {
+      const p = store.data.proposals.find((x) => x.id === target.dataset.proposalId);
+      if (!p) return;
+      const { whenText, note } = parseProposalNote(p.note);
+      await store.runAction(
+        'upsertProposal',
+        { proposal: { ...p, note: encodeProposalNote(whenText, note, true) } },
+        '已放入「活動提案 → 1. 提案中」啦！'
+      );
+      store.eventFilter = 'proposing';
+      store.setTab('events');
+      break;
+    }
+
+    case 'demote-proposal-to-wishlist': {
+      const p = store.data.proposals.find((x) => x.id === target.dataset.proposalId);
+      if (!p) return;
+      const { whenText, note } = parseProposalNote(p.note);
+      await store.runAction(
+        'upsertProposal',
+        { proposal: { ...p, note: encodeProposalNote(whenText, note, false) } },
+        '已移回許願池收藏！'
+      );
+      break;
+    }
 
     case 'delete-proposal':
       if (!confirm('確定要刪除這個提案嗎？')) return;
@@ -619,6 +647,7 @@ document.addEventListener('submit', async (e) => {
     const regionSelect = String(fd.get('regionSelect') || '').trim();
     const regionOther = String(fd.get('regionOther') || '').trim();
     const region = regionSelect === '其他' ? regionOther : regionSelect;
+    const asProposal = form.dataset.asProposal === '1';
     const proposal = {
       id: tempId,
       title: fd.get('title'),
@@ -627,10 +656,13 @@ document.addEventListener('submit', async (e) => {
       region,
       mapUrl: fd.get('mapUrl'),
       tags: fd.getAll('tags'),
-      note: encodeProposalNote(fd.get('whenText'), fd.get('note')),
+      note: encodeProposalNote(fd.get('whenText'), fd.get('note'), asProposal),
       imageUrl: fd.get('imageUrl'),
     };
-    await store.runAction('upsertProposal', { proposal }, existingId ? '已更新提案' : '已新增提案到許願池！');
+    const msg = existingId
+      ? '已更新內容'
+      : (asProposal ? '已發布至「1. 提案中」！' : '已收藏進許願池！');
+    await store.runAction('upsertProposal', { proposal }, msg);
     if (attachEventId) {
       await store.runAction('addCandidateToEvent', { eventId: attachEventId, proposalId: tempId }, '已同步加入此投票活動！');
     }

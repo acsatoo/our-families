@@ -15,6 +15,7 @@ import {
   getProposalStatus,
   memberDisplayName,
   parseEventNote,
+  parseProposalNote,
   safeUrl,
   typeEmoji,
   typeLabel,
@@ -69,7 +70,10 @@ export function renderEventsTab() {
     ? 'discussing'
     : (store.eventFilter === 'closed' ? 'confirmed' : (store.eventFilter || 'discussing'));
 
-  const proposingList = proposals.filter((p) => getProposalStatus(p, events).key === 'proposing');
+  const proposingList = proposals.filter((p) => {
+    const { isActiveProposal } = parseProposalNote(p.note);
+    return isActiveProposal && getProposalStatus(p, events).key === 'proposing';
+  });
   const openEvents = events.filter((e) => e.status === 'open');
   const closedEvents = events.filter((e) => e.status === 'closed');
 
@@ -80,11 +84,11 @@ export function renderEventsTab() {
         <div class="empty-state">
           <div class="empty-state-icon">💡</div>
           <h3>目前沒有「提案中」的點子</h3>
-          <p>有想去的地方或餐廳嗎？先丟上來讓大家按「有興趣／暫時沒興趣」吧！</p>
-          <button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">${ICONS.plus} 新增提案</button>
+          <p>可以直接新增提案，或到「許願池」挑一個口袋名單按「提出來揪團」放進這裡！</p>
+          <button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal" data-as-proposal="1">${ICONS.plus} 新增提案</button>
         </div>
       `
-      : proposingList.map((p) => renderProposalCard(p, proposalComments, families, events)).join('');
+      : proposingList.map((p) => renderProposalCard(p, proposalComments, families, events, 'proposal')).join('');
   } else {
     const shown = activeStage === 'confirmed' ? closedEvents : openEvents;
     contentHtml = shown.length === 0
@@ -110,7 +114,7 @@ export function renderEventsTab() {
         <p class="section-sub">1. 提案中 → 2. 討論時間與地點 → 3. 出團</p>
       </div>
       ${activeStage === 'proposing'
-        ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">${ICONS.plus} 新增提案</button>`
+        ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal" data-as-proposal="1">${ICONS.plus} 新增提案</button>`
         : `<button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">${ICONS.plus} 發起投票</button>`
       }
     </div>

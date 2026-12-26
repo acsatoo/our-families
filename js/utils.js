@@ -217,23 +217,32 @@ export function encodeEventNote(parentEventId, cleanNote, allowedFamilyIds = [])
   return parts.join('\n');
 }
 
-const WHEN_MARKER_RE = /^\[\[when:([^\]]+)\]\]\r?\n?/;
+const WHEN_MARKER_RE = /\[\[when:([^\]]+)\]\]\r?\n?/g;
+const ACTIVE_PROPOSAL_MARKER_RE = /\[\[proposal\]\]\r?\n?/g;
 
 export function parseProposalNote(rawNote) {
-  const str = String(rawNote || '');
-  const match = str.match(WHEN_MARKER_RE);
-  if (!match) return { whenText: '', note: str };
-  return {
-    whenText: match[1].trim(),
-    note: str.replace(WHEN_MARKER_RE, ''),
-  };
+  let str = String(rawNote || '');
+  let whenText = '';
+  let isActiveProposal = false;
+  str = str.replace(ACTIVE_PROPOSAL_MARKER_RE, () => {
+    isActiveProposal = true;
+    return '';
+  });
+  str = str.replace(WHEN_MARKER_RE, (_, val) => {
+    whenText = val.trim();
+    return '';
+  });
+  return { whenText, isActiveProposal, note: str.trim() };
 }
 
-export function encodeProposalNote(whenText, cleanNote) {
+export function encodeProposalNote(whenText, cleanNote, isActiveProposal = false) {
+  const parts = [];
+  if (isActiveProposal) parts.push('[[proposal]]');
   const when = String(whenText || '').trim();
+  if (when) parts.push(`[[when:${when}]]`);
   const note = String(cleanNote || '').trim();
-  if (!when) return note;
-  return note ? `[[when:${when}]]\n${note}` : `[[when:${when}]]`;
+  if (note) parts.push(note);
+  return parts.join('\n');
 }
 
 const UPLOAD_MARKER_RE = /^\[\[upload:([^\]]+)\]\]\r?\n?/;
