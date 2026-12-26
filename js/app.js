@@ -211,6 +211,15 @@ document.addEventListener('click', async (e) => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       break;
 
+    case 'jump-to-event': {
+      const ev = store.data.events.find((e) => e.id === target.dataset.eventId);
+      if (!ev) return;
+      store.eventFilter = ev.status === 'closed' ? 'closed' : 'open';
+      store.selectedEventId = ev.id;
+      store.setTab('events');
+      break;
+    }
+
     case 'close-event-detail':
       store.selectedEventId = '';
       store.notify();

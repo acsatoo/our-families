@@ -55,6 +55,40 @@ export function getReviewRatings(ratings) {
   return (Array.isArray(ratings) ? ratings : []).filter((r) => r.eventId !== INTEREST_EVENT_ID);
 }
 
+export function getProposalStatus(proposal, events = []) {
+  const closedEvent = (events || []).find(
+    (e) => e.status === 'closed' && e.settledProposalId === proposal.id
+  );
+  if (closedEvent) {
+    return {
+      key: 'confirmed',
+      label: '出團',
+      step: 3,
+      badgeClass: 'badge-open',
+      eventId: closedEvent.id,
+    };
+  }
+  const openEvent = (events || []).find(
+    (e) => e.status === 'open' && Array.isArray(e.candidateIds) && e.candidateIds.includes(proposal.id)
+  );
+  if (openEvent) {
+    return {
+      key: 'discussing',
+      label: '討論時間與地點',
+      step: 2,
+      badgeClass: 'badge-visited',
+      eventId: openEvent.id,
+    };
+  }
+  return {
+    key: 'proposing',
+    label: '提案中',
+    step: 1,
+    badgeClass: 'badge-closed',
+    eventId: '',
+  };
+}
+
 export function getProposalMemberInterest(proposal, memberId) {
   const rec = (Array.isArray(proposal?.ratings) ? proposal.ratings : []).find(
     (r) => r.eventId === INTEREST_EVENT_ID && r.memberId === memberId

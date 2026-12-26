@@ -7,6 +7,7 @@ import {
   formatShortTime,
   getProposalInterestSummary,
   getProposalMemberInterest,
+  getProposalStatus,
   getReviewRatings,
   memberDisplayName,
   parseProposalNote,
@@ -16,9 +17,19 @@ import {
 } from '../utils.js';
 
 export function renderProposalsTab() {
-  const { proposals = [], proposalComments = [], families = [] } = store.data;
+  const { proposals = [], proposalComments = [], families = [], events = [] } = store.data;
+
+  const statusCounts = { proposing: 0, discussing: 0, confirmed: 0 };
+  proposals.forEach((p) => {
+    const st = getProposalStatus(p, events);
+    statusCounts[st.key] = (statusCounts[st.key] || 0) + 1;
+  });
 
   const filtered = proposals.filter((p) => {
+    const st = getProposalStatus(p, events);
+    if (store.proposalFilter === 'proposing' && st.key !== 'proposing') return false;
+    if (store.proposalFilter === 'discussing' && st.key !== 'discussing') return false;
+    if (store.proposalFilter === 'confirmed' && st.key !== 'confirmed') return false;
     if (store.proposalFilter === 'dining' && p.type !== 'dining') return false;
     if (store.proposalFilter === 'outing' && p.type !== 'outing') return false;
     if (store.proposalFilter === 'unvisited' && p.lastVisitedDate) return false;
@@ -30,7 +41,7 @@ export function renderProposalsTab() {
     <div class="section-head">
       <div>
         <h2 class="section-title">⭐ 提案許願池</h2>
-        <p class="section-sub">先提案調查興趣（有興趣／暫時沒興趣），提案者決定後再進入投票！</p>
+        <p class="section-sub">提案中 → 討論時間與地點 → 出團</p>
       </div>
       <button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">
         ${ICONS.plus} 新增提案
@@ -41,18 +52,24 @@ export function renderProposalsTab() {
       <button type="button" class="pill ${store.proposalFilter === 'all' ? 'active' : ''}" data-action="filter-proposals" data-filter="all">
         全部 (${proposals.length})
       </button>
-      <button type="button" class="pill ${store.proposalFilter === 'dining' ? 'active' : ''}" data-action="filter-proposals" data-filter="dining">
-        🍽️ 聚餐
+      <button type="button" class="pill ${store.proposalFilter === 'proposing' ? 'active' : ''}" data-action="filter-proposals" data-filter="proposing">
+        1. 提案中 (${statusCounts.proposing})
       </button>
-      <button type="button" class="pill ${store.proposalFilter === 'outing' ? 'active' : ''}" data-action="filter-proposals" data-filter="outing">
-        🏕️ 出遊
+      <button type="button" class="pill ${store.proposalFilter === 'discussing' ? 'active' : ''}" data-action="filter-proposals" data-filter="discussing">
+        2. 討論時間與地點 (${statusCounts.discussing})
       </button>
-      <button type="button" class="pill ${store.proposalFilter === 'unvisited' ? 'active' : ''}" data-action="filter-proposals" data-filter="unvisited">
-        ✨ 還沒去過
+      <button type="button" class="pill ${store.proposalFilter === 'confirmed' ? 'active' : ''}" data-action="filter-proposals" data-filter="confirmed">
+        3. 出團 (${statusCounts.confirmed})
       </button>
     </div>
 
     <div class="pill-bar">
+      <button type="button" class="pill ${store.proposalFilter === 'dining' ? 'active' : ''}" style="min-height:30px;font-size:0.78rem;" data-action="filter-proposals" data-filter="dining">
+        🍽️ 聚餐
+      </button>
+      <button type="button" class="pill ${store.proposalFilter === 'outing' ? 'active' : ''}" style="min-height:30px;font-size:0.78rem;" data-action="filter-proposals" data-filter="outing">
+        🏕️ 出遊
+      </button>
       <button type="button" class="pill ${store.proposalTag === '' ? 'active' : ''}" style="min-height:30px;font-size:0.78rem;" data-action="filter-proposal-tag" data-tag="">
         不限標籤
       </button>
@@ -72,12 +89,12 @@ export function renderProposalsTab() {
           <button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">${ICONS.plus} 新增第一個提案</button>
         </div>
       `
-      : filtered.map((p) => renderProposalCard(p, proposalComments, families)).join('')
+      : filtered.map((p) => renderProposalCard(p, proposalComments, families, events)).join('')
     }
   `;
 }
 
-function renderProposalCard(p, allComments, families) {
+function renderProposalCard(p, allComments, families, events) {
   const comments = allComments.filter((c) => c.proposalId === p.id);
   const reviews = getReviewRatings(p.ratings);
   const avg = averageRating(p.ratings);
@@ -85,6 +102,7 @@ function renderProposalCard(p, allComments, families) {
   const { whenText, note: displayNote } = parseProposalNote(p.note);
   const myInterest = getProposalMemberInterest(p, store.memberId);
   const summary = getProposalInterestSummary(p, families);
+  const status = getProposalStatus(p, events);
 
   return `
     <article class="card">
@@ -101,6 +119,7 @@ function renderProposalCard(p, allComments, families) {
       <div class="card-header">
         <div>
           <div class="tag-row mb-8">
+            <span class="badge ${status.badgeClass}">${status.step}. ${status.label}</span>
             <span class="badge ${p.type === 'outing' ? 'badge-outing' : 'badge-dining'}">${typeEmoji(p.type)} ${typeLabel(p.type)}</span>
             ${p.budget ? `<span class="tag">${escapeHtml(p.budget)}</span>` : ''}
             ${p.lastVisitedDate ? `<span class="badge badge-visited">去過 ${escapeHtml(p.lastVisitedDate)}${avg ? ` · ★ ${avg}` : ''}</span>` : ''}
@@ -159,7 +178,18 @@ function renderProposalCard(p, allComments, families) {
           </div>
         ` : `<div class="text-muted mt-8" style="font-size:0.78rem;">目前還沒有人表達有興趣，覺得不錯就點一下吧！</div>`}
 
-        ${canEdit ? `
+        ${status.eventId ? `
+          <div class="mt-8" style="padding-top:8px;border-top:1px dashed var(--border);">
+            <button
+              type="button"
+              class="btn ${status.key === 'confirmed' ? 'btn-forest' : 'btn-outline'} btn-sm btn-block"
+              data-action="jump-to-event"
+              data-event-id="${escapeHtml(status.eventId)}"
+            >
+              ${status.key === 'confirmed' ? '🎉 已出團！查看行程與參加人數 →' : '🗳️ 討論時間與地點中・前往投票 →'}
+            </button>
+          </div>
+        ` : canEdit ? `
           <div class="mt-8" style="padding-top:8px;border-top:1px dashed var(--border);">
             <button
               type="button"
@@ -167,7 +197,7 @@ function renderProposalCard(p, allComments, families) {
               data-action="open-proposal-to-vote"
               data-proposal-id="${escapeHtml(p.id)}"
             >
-              🚀 進入投票環節（僅開放給有興趣的 ${summary.interestedFamilies.length} 個家庭）
+              🚀 進入「討論時間與地點」（僅開放給有興趣的 ${summary.interestedFamilies.length} 家）
             </button>
           </div>
         ` : ''}
