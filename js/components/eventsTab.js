@@ -1,0 +1,473 @@
+import { store } from '../state.js';
+import { ICONS } from '../icons.js';
+import {
+  RANK_MEDALS,
+  RANK_POINTS,
+  averageRating,
+  buildGoogleCalendarUrl,
+  computeDateScores,
+  computeEventScores,
+  escapeHtml,
+  getAllMembers,
+  memberDisplayName,
+  safeUrl,
+  typeEmoji,
+  typeLabel,
+} from '../utils.js';
+
+export function getVoteDraft(eventId) {
+  if (!store.voteDrafts[eventId]) {
+    const myVote = (store.data?.votes || []).find(
+      (v) => v.eventId === eventId && v.memberId === store.memberId
+    );
+    store.voteDrafts[eventId] = {
+      rankedIds: myVote ? [...(myVote.rankedIds || [])] : [],
+      availableDates: myVote ? [...(myVote.availableDates || [])] : [],
+      editing: !myVote,
+    };
+  }
+  return store.voteDrafts[eventId];
+}
+
+export function renderEventsTab() {
+  const { events = [], proposals = [], families = [], votes = [], rsvps = [], memories = [] } = store.data;
+  const openEvents = events.filter((e) => e.status === 'open');
+  const closedEvents = events.filter((e) => e.status === 'closed');
+  const shown = store.eventFilter === 'closed' ? closedEvents : openEvents;
+
+  return `
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">🗳️ 投票活動</h2>
+        <p class="section-sub">以大人為單位一家兩票，點選前 3 志願計分</p>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">
+        ${ICONS.plus} 發起投票
+      </button>
+    </div>
+
+    <div class="pill-bar">
+      <button type="button" class="pill ${store.eventFilter === 'open' ? 'active' : ''}" data-action="filter-events" data-filter="open">
+        進行中 (${openEvents.length})
+      </button>
+      <button type="button" class="pill ${store.eventFilter === 'closed' ? 'active' : ''}" data-action="filter-events" data-filter="closed">
+        已定案紀錄 (${closedEvents.length})
+      </button>
+    </div>
+
+    ${shown.length === 0
+      ? `
+        <div class="empty-state">
+          <div class="empty-state-icon">${store.eventFilter === 'open' ? '🗓️' : '🏆'}</div>
+          <h3>${store.eventFilter === 'open' ? '目前沒有進行中的投票' : '還沒有已定案的活動'}</h3>
+          <p>${store.eventFilter === 'open' ? '從提案許願池挑幾個口袋名單，發起下次家族聚餐或出遊投票吧！' : '完成第一次投票並結算後，會自動記錄在這裡並可登記出席人數。'}</p>
+          ${store.eventFilter === 'open' ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">${ICONS.plus} 發起新投票</button>` : ''}
+        </div>
+      `
+      : shown.map((ev) => ev.status === 'open'
+        ? renderOpenEventCard(ev, proposals, families, votes)
+        : renderClosedEventCard(ev, proposals, families, votes, rsvps, memories)
+      ).join('')
+    }
+  `;
+}
+
+function renderParticipationTracker(event, families, votes) {
+  const members = getAllMembers(families);
+  const votedSet = new Set(
+    votes
+      .filter((v) => v.eventId === event.id && ((v.rankedIds?.length || 0) > 0 || (v.availableDates?.length || 0) > 0))
+      .map((v) => v.memberId)
+  );
+  const pct = members.length ? Math.round((votedSet.size / members.length) * 100) : 0;
+
+  return `
+    <div class="participation-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.86rem;">
+        <span class="fw-bold">投票進度（公開已投／未投）</span>
+        <span class="fw-bold" style="color:var(--forest-dark);">${votedSet.size} / ${members.length} 位大人</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" style="width:${pct}%;"></div>
+      </div>
+      <div class="family-voter-rows">
+        ${families.map((f) => {
+          const dadId = `${f.id}_dad`;
+          const momId = `${f.id}_mom`;
+          const dadDone = votedSet.has(dadId);
+          const momDone = votedSet.has(momId);
+          return `
+            <div class="family-voter-row">
+              <span style="display:flex;align-items:center;gap:6px;font-weight:600;">
+                <span class="dot" style="background:${escapeHtml(f.color)};"></span>
+                ${escapeHtml(f.name)}
+              </span>
+              <span style="display:flex;gap:6px;">
+                <span class="voter-pill ${dadDone ? 'done' : 'pending'}">${f.dadName === '待定' ? '👨 待定' : escapeHtml(f.dadName)} ${dadDone ? '✓' : '待投'}</span>
+                <span class="voter-pill ${momDone ? 'done' : 'pending'}">${f.momName === '待定' ? '👩 待定' : escapeHtml(f.momName)} ${momDone ? '✓' : '待投'}</span>
+              </span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderOpenEventCard(event, proposals, families, votes) {
+  const myVote = votes.find((v) => v.eventId === event.id && v.memberId === store.memberId);
+  const hasVoted = Boolean(myVote && ((myVote.rankedIds?.length || 0) > 0 || (myVote.availableDates?.length || 0) > 0));
+  const draft = getVoteDraft(event.id);
+  const isEditing = !hasVoted || draft.editing;
+  const canManage = event.createdBy === store.memberId || store.isAdmin();
+
+  const candidates = (event.candidateIds || [])
+    .map((id) => proposals.find((p) => p.id === id))
+    .filter(Boolean);
+
+  return `
+    <article class="card card-accent-orange" data-event-id="${escapeHtml(event.id)}">
+      <div class="card-header">
+        <div>
+          <div class="tag-row mb-8">
+            <span class="badge ${event.type === 'outing' ? 'badge-outing' : 'badge-dining'}">${typeEmoji(event.type)} ${typeLabel(event.type)}</span>
+            <span class="badge badge-open">投票進行中</span>
+          </div>
+          <h3 class="card-title">${escapeHtml(event.title)}</h3>
+          <div class="card-meta">
+            <span>發起人：${escapeHtml(memberDisplayName(families, event.createdBy))}</span>
+            ${event.fixedDate ? `<span>📅 ${escapeHtml(event.fixedDate)}</span>` : ''}
+            ${event.deadline ? `<span>⏰ 截止 ${escapeHtml(event.deadline)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+
+      ${event.note ? `<p class="text-sm" style="margin:6px 0 10px;color:var(--ink-secondary);">${escapeHtml(event.note)}</p>` : ''}
+
+      <div class="btn-row">
+        <button type="button" class="btn btn-line btn-xs" data-action="copy-line-invite" data-event-id="${escapeHtml(event.id)}">
+          ${ICONS.share} 複製投票通知給 LINE
+        </button>
+        <button type="button" class="btn btn-soft btn-xs" data-action="copy-line-nudge" data-event-id="${escapeHtml(event.id)}">
+          ⏰ 一鍵催票
+        </button>
+      </div>
+
+      ${renderParticipationTracker(event, families, votes)}
+
+      ${isEditing
+        ? renderVotingForm(event, candidates, draft, hasVoted)
+        : renderLiveResults(event, proposals, families, votes, myVote)
+      }
+
+      <div class="divider"></div>
+      <div class="btn-row" style="justify-content:space-between;align-items:center;">
+        <button type="button" class="btn btn-outline btn-xs" data-action="open-add-candidate" data-event-id="${escapeHtml(event.id)}">
+          ${ICONS.plus} 補充候選地點
+        </button>
+        ${canManage ? `
+          <div class="btn-row">
+            <button type="button" class="btn btn-forest btn-xs" data-action="open-settle-event" data-event-id="${escapeHtml(event.id)}">
+              🏆 結算定案
+            </button>
+            <button type="button" class="btn btn-danger btn-xs" data-action="delete-event" data-event-id="${escapeHtml(event.id)}">
+              刪除
+            </button>
+          </div>
+        ` : ''}
+      </div>
+    </article>
+  `;
+}
+
+function renderVotingForm(event, candidates, draft, hasVoted) {
+  const hasDateOptions = Array.isArray(event.dateOptions) && event.dateOptions.length > 0;
+
+  return `
+    ${!hasVoted ? `
+      <div class="blind-banner">
+        <span>${ICONS.lock}</span>
+        <span><strong>防跟風機制：</strong>完成並送出你的投票後，即可立刻查看目前總分與各家志願分布！</span>
+      </div>
+    ` : ''}
+
+    ${hasDateOptions ? `
+      <div class="mt-12">
+        <div class="form-label">1. 你有空的日期／時段（可複選）</div>
+        <div class="date-grid">
+          ${event.dateOptions.map((opt) => {
+            const selected = draft.availableDates.includes(opt);
+            return `
+              <button
+                type="button"
+                class="date-option-btn ${selected ? 'selected' : ''}"
+                data-action="toggle-draft-date"
+                data-event-id="${escapeHtml(event.id)}"
+                data-date-opt="${escapeHtml(opt)}"
+              >
+                <span>📅 ${escapeHtml(opt)}</span>
+                <span>${selected ? '✓ 我可以' : '點此勾選'}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="mt-12">
+      <div class="form-label">${hasDateOptions ? '2. ' : ''}依序點選你最想去的「前 3 志願」（第 1 名 3 分・第 2 名 2 分・第 3 名 1 分）</div>
+      <div class="form-hint">點一下卡片設為志願，再點一次可取消；只選 1～2 個也能送出。</div>
+
+      ${candidates.length === 0
+        ? `<div class="text-muted mt-8">尚未加入候選地點，請點下方「補充候選地點」。</div>`
+        : `
+          <div class="rank-list">
+            ${candidates.map((p) => {
+              const rankIdx = draft.rankedIds.indexOf(p.id);
+              const rankClass = rankIdx >= 0 ? `rank-${rankIdx + 1}` : '';
+              return `
+                <button
+                  type="button"
+                  class="rank-card ${rankClass}"
+                  data-action="toggle-draft-rank"
+                  data-event-id="${escapeHtml(event.id)}"
+                  data-proposal-id="${escapeHtml(p.id)}"
+                >
+                  <div class="rank-medal">
+                    ${rankIdx >= 0
+                      ? `<span style="font-size:1.1rem;">${RANK_MEDALS[rankIdx]}</span><span>${RANK_POINTS[rankIdx]}分</span>`
+                      : `<span>點選</span><span>排序</span>`
+                    }
+                  </div>
+                  <div class="rank-card-body">
+                    <div class="rank-card-title">
+                      <span>${escapeHtml(p.title)}</span>
+                      ${p.budget ? `<span class="tag">${escapeHtml(p.budget)}</span>` : ''}
+                    </div>
+                    <div class="rank-card-sub">
+                      ${p.region ? `📍 ${escapeHtml(p.region)} ` : ''}
+                      ${p.lastVisitedDate ? `<span class="badge badge-visited">上次去過 ${escapeHtml(p.lastVisitedDate)}</span>` : ''}
+                    </div>
+                    ${p.note ? `<div class="rank-card-sub">${escapeHtml(p.note)}</div>` : ''}
+                    ${p.tags?.length ? `<div class="tag-row mt-8">${p.tags.slice(0, 4).map((t) => `<span class="tag">#${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `
+      }
+    </div>
+
+    <div class="btn-row mt-12">
+      <button
+        type="button"
+        class="btn btn-primary"
+        style="flex:1;"
+        data-action="submit-vote"
+        data-event-id="${escapeHtml(event.id)}"
+        ${store.syncing ? 'disabled' : ''}
+      >
+        ${hasVoted ? '更新我的投票' : '送出我的投票並看戰況'}
+      </button>
+      ${hasVoted ? `
+        <button type="button" class="btn btn-soft" data-action="cancel-edit-vote" data-event-id="${escapeHtml(event.id)}">
+          取消
+        </button>
+      ` : ''}
+    </div>
+  `;
+}
+
+function renderLiveResults(event, proposals, families, votes, myVote) {
+  const scores = computeEventScores(event, votes, proposals);
+  const maxPoints = Math.max(1, scores[0]?.points || 1);
+  const dateScores = computeDateScores(event, votes);
+
+  return `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+      <span class="badge badge-open">✓ 你已完成投票・目前即時戰況</span>
+      <button type="button" class="btn btn-outline btn-xs" data-action="start-edit-vote" data-event-id="${escapeHtml(event.id)}">
+        修改我的投票
+      </button>
+    </div>
+
+    ${dateScores.length > 0 ? `
+      <div class="mb-8">
+        <div class="form-label mb-8">📅 日期人氣統計</div>
+        ${dateScores.map((ds, i) => `
+          <div class="score-row ${i === 0 && ds.count > 0 ? 'winner' : ''}">
+            <div class="score-top">
+              <span class="fw-bold">${escapeHtml(ds.option)}</span>
+              <span class="score-points">${ds.count} 人可</span>
+            </div>
+            <div class="score-voters">
+              ${ds.voters.length
+                ? ds.voters.map((mid) => `<span class="mini-vote-chip">${escapeHtml(memberDisplayName(families, mid))}</span>`).join('')
+                : `<span class="text-muted">尚無人勾選</span>`
+              }
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+
+    <div>
+      <div class="form-label mb-8">🏆 地點志願總分排行</div>
+      ${scores.map((item, idx) => {
+        const pct = Math.round((item.points / maxPoints) * 100);
+        const myRankIdx = (myVote?.rankedIds || []).indexOf(item.proposal.id);
+        return `
+          <div class="score-row ${idx === 0 && item.points > 0 ? 'winner' : ''}">
+            <div class="score-top">
+              <div>
+                <span class="fw-bold">${idx < 3 && item.points > 0 ? RANK_MEDALS[idx] + ' ' : ''}${escapeHtml(item.proposal.title)}</span>
+                ${myRankIdx >= 0 ? `<span class="badge badge-dining" style="margin-left:4px;">你的第 ${myRankIdx + 1} 志願</span>` : ''}
+              </div>
+              <span class="score-points">${item.points} 分</span>
+            </div>
+            <div class="score-bar-track">
+              <div class="score-bar-fill" style="width:${pct}%;"></div>
+            </div>
+            <div class="text-muted" style="font-size:0.78rem;">
+              🥇 第1志願 ${item.firstCount} 票・🥈 第2志願 ${item.secondCount} 票・🥉 第3志願 ${item.thirdCount} 票
+              ${item.proposal.mapUrl ? ` · <a href="${escapeHtml(safeUrl(item.proposal.mapUrl))}" target="_blank" rel="noopener">地圖 ↗</a>` : ''}
+            </div>
+            ${item.voters.length ? `
+              <div class="score-voters">
+                ${item.voters.map((v) => `<span class="mini-vote-chip">${RANK_MEDALS[v.rank - 1]} ${escapeHtml(memberDisplayName(families, v.memberId))}</span>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderClosedEventCard(event, proposals, families, votes, rsvps, memories) {
+  const winner = proposals.find((p) => p.id === event.settledProposalId);
+  const scores = computeEventScores(event, votes, proposals);
+  const eventRsvps = rsvps.filter((r) => r.eventId === event.id);
+  const totalAdults = eventRsvps.reduce((s, r) => s + (r.adults || 0), 0);
+  const totalKids = eventRsvps.reduce((s, r) => s + (r.kids || 0), 0);
+  const myFamilyId = store.getCurrentMember()?.familyId;
+  const linkedMemory = memories.find((m) => m.eventId === event.id);
+  const canManage = event.createdBy === store.memberId || store.isAdmin();
+  const avg = winner ? averageRating(winner.ratings) : null;
+  const gcalUrl = buildGoogleCalendarUrl(event, proposals, families, rsvps);
+
+  return `
+    <article class="card card-accent-forest">
+      <div class="card-header">
+        <div>
+          <div class="tag-row mb-8">
+            <span class="badge ${event.type === 'outing' ? 'badge-outing' : 'badge-dining'}">${typeEmoji(event.type)} ${typeLabel(event.type)}</span>
+            <span class="badge badge-closed">已定案</span>
+            ${avg ? `<span class="badge badge-visited">★ ${avg}</span>` : ''}
+          </div>
+          <h3 class="card-title">${escapeHtml(event.title)}</h3>
+          <div class="card-meta">
+            <span>📅 ${escapeHtml(event.settledDate || event.fixedDate || '日期待定')}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="score-row winner">
+        <div class="text-muted" style="font-size:0.78rem;">🏆 最終定案地點</div>
+        <div class="fw-bold" style="font-size:1.08rem;margin-top:2px;">
+          ${winner ? escapeHtml(winner.title) : '未指定地點'}
+        </div>
+        ${winner?.region || winner?.mapUrl ? `
+          <div class="card-meta">
+            ${winner.region ? `<span>📍 ${escapeHtml(winner.region)}</span>` : ''}
+            ${winner.mapUrl ? `<a href="${escapeHtml(safeUrl(winner.mapUrl))}" target="_blank" rel="noopener">開啟 Google 地圖 ↗</a>` : ''}
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="rsvp-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="fw-bold text-sm">👨‍👩‍👧‍👦 出席人數登記（方便訂位）</span>
+          <button
+            type="button"
+            class="btn btn-forest btn-xs"
+            data-action="open-rsvp-modal"
+            data-event-id="${escapeHtml(event.id)}"
+            data-family-id="${escapeHtml(myFamilyId || '')}"
+          >
+            登記我家人數
+          </button>
+        </div>
+        <div class="rsvp-summary-big">
+          共 ${totalAdults} 大 ${totalKids} 小（合計 ${totalAdults + totalKids} 人）
+        </div>
+        <div class="rsvp-list">
+          ${families.map((f) => {
+            const r = eventRsvps.find((x) => x.familyId === f.id);
+            return `
+              <div class="rsvp-row">
+                <span style="display:flex;align-items:center;gap:6px;font-weight:600;">
+                  <span class="dot" style="background:${escapeHtml(f.color)};"></span>
+                  ${escapeHtml(f.name)}
+                </span>
+                <span>
+                  ${r
+                    ? `<strong>${r.adults} 大 ${r.kids} 小</strong>${r.note ? ` <span class="text-muted">(${escapeHtml(r.note)})</span>` : ''}`
+                    : `<span class="text-muted">尚未登記</span>`
+                  }
+                </span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <details class="mt-12">
+        <summary class="text-sm fw-bold" style="cursor:pointer;color:var(--ink-secondary);">📊 查看完整開票分數明細</summary>
+        <div class="mt-8">
+          ${scores.map((item, idx) => `
+            <div class="score-row">
+              <div class="score-top">
+                <span>${idx + 1}. ${escapeHtml(item.proposal.title)}</span>
+                <strong>${item.points} 分</strong>
+              </div>
+              <div class="score-voters">
+                ${item.voters.map((v) => `<span class="mini-vote-chip">${RANK_MEDALS[v.rank - 1]} ${escapeHtml(memberDisplayName(families, v.memberId))}</span>`).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </details>
+
+      <div class="divider"></div>
+      <div class="btn-row">
+        <a
+          href="${escapeHtml(gcalUrl)}"
+          target="_blank"
+          rel="noopener"
+          class="btn btn-primary btn-xs"
+        >
+          📅 加入 Google 日曆 ${ICONS.external}
+        </a>
+        <button type="button" class="btn btn-line btn-xs" data-action="copy-line-settled" data-event-id="${escapeHtml(event.id)}">
+          ${ICONS.share} 複製定案＆人數給 LINE
+        </button>
+        ${winner ? `
+          <button type="button" class="btn btn-soft btn-xs" data-action="open-rate-proposal" data-proposal-id="${escapeHtml(winner.id)}" data-event-id="${escapeHtml(event.id)}">
+            ⭐ 再訪評分
+          </button>
+        ` : ''}
+        ${linkedMemory
+          ? `<button type="button" class="btn btn-outline btn-xs" data-action="go-memories">📸 查看旅遊相簿</button>`
+          : `<button type="button" class="btn btn-outline btn-xs" data-action="open-create-memory-from-event" data-event-id="${escapeHtml(event.id)}">📸 建立旅遊照片紀錄</button>`
+        }
+        ${canManage ? `
+          <button type="button" class="btn btn-soft btn-xs" data-action="reopen-event" data-event-id="${escapeHtml(event.id)}">
+            重開投票
+          </button>
+        ` : ''}
+      </div>
+    </article>
+  `;
+}

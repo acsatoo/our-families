@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF8EE"/>
+      <stop offset="100%" stop-color="#F6E6D0"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E87A4A"/>
+      <stop offset="100%" stop-color="#D45B32"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#6B9E78"/>
+      <stop offset="100%" stop-color="#487A56"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Warm Sun -->
+  <circle cx="388" cy="126" r="46" fill="#F6B94E"/>
+  <!-- Soft Hills -->
+  <path d="M0 370 Q140 310 270 365 T512 355 L512 512 L0 512 Z" fill="url(#hill)"/>
+  <!-- Little Pine Tree -->
+  <polygon points="104,358 138,284 172,358" fill="#3B6B48"/>
+  <polygon points="112,324 138,266 164,324" fill="#4D855C"/>
+  <rect x="132" y="356" width="12" height="24" rx="3" fill="#7D5238"/>
+  <!-- Cozy Family House -->
+  <rect x="184" y="246" width="176" height="134" rx="14" fill="#FFFDF9" stroke="#C99B72" stroke-width="6"/>
+  <path d="M160 258 L272 166 L384 258" fill="none" stroke="url(#roof)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="176,252 272,174 368,252" fill="url(#roof)"/>
+  <!-- Door -->
+  <path d="M248 380 L248 320 Q248 300 272 300 Q296 300 296 320 L296 380 Z" fill="#C97B4B"/>
+  <!-- Heart on house -->
+  <path d="M272 268 C272 268 248 252 248 238 C248 228 256 222 264 222 C268 222 271 225 272 228 C273 225 276 222 280 222 C288 222 296 228 296 238 C296 252 272 268 272 268 Z" fill="#E86A58"/>
+  <!-- Windows -->
+  <circle cx="218" cy="316" r="14" fill="#FBE3B5" stroke="#C99B72" stroke-width="4"/>
+  <circle cx="326" cy="316" r="14" fill="#FBE3B5" stroke="#C99B72" stroke-width="4"/>
+</svg>
