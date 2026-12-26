@@ -5,7 +5,11 @@ import {
   averageRating,
   escapeHtml,
   formatShortTime,
+  getProposalInterestSummary,
+  getProposalMemberInterest,
+  getReviewRatings,
   memberDisplayName,
+  parseProposalNote,
   safeUrl,
   typeEmoji,
   typeLabel,
@@ -26,7 +30,7 @@ export function renderProposalsTab() {
     <div class="section-head">
       <div>
         <h2 class="section-title">⭐ 提案許願池</h2>
-        <p class="section-sub">平常滑到好店或親子景點就先丟進來，開投票直接挑！</p>
+        <p class="section-sub">先提案調查興趣（有興趣／暫時沒興趣），提案者決定後再進入投票！</p>
       </div>
       <button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">
         ${ICONS.plus} 新增提案
@@ -75,8 +79,12 @@ export function renderProposalsTab() {
 
 function renderProposalCard(p, allComments, families) {
   const comments = allComments.filter((c) => c.proposalId === p.id);
+  const reviews = getReviewRatings(p.ratings);
   const avg = averageRating(p.ratings);
   const canEdit = p.createdBy === store.memberId || store.isAdmin();
+  const { whenText, note: displayNote } = parseProposalNote(p.note);
+  const myInterest = getProposalMemberInterest(p, store.memberId);
+  const summary = getProposalInterestSummary(p, families);
 
   return `
     <article class="card">
@@ -99,13 +107,14 @@ function renderProposalCard(p, allComments, families) {
           </div>
           <h3 class="card-title">${escapeHtml(p.title)}</h3>
           <div class="card-meta">
-            ${p.region ? `<span>${ICONS.mapPin} ${escapeHtml(p.region)}</span>` : ''}
+            <span>${ICONS.mapPin} ${p.region ? escapeHtml(p.region) : '地點待討論'}</span>
+            <span>📅 ${whenText ? escapeHtml(whenText) : '時間待討論'}</span>
             <span>提案人：${escapeHtml(memberDisplayName(families, p.createdBy))}</span>
           </div>
         </div>
       </div>
 
-      ${p.note ? `<p class="text-sm" style="margin:6px 0 10px;color:var(--ink-secondary);">${escapeHtml(p.note)}</p>` : ''}
+      ${displayNote ? `<p class="text-sm" style="margin:6px 0 10px;color:var(--ink-secondary);white-space:pre-line;">${escapeHtml(displayNote)}</p>` : ''}
 
       ${p.tags?.length ? `
         <div class="tag-row mb-8">
@@ -113,10 +122,61 @@ function renderProposalCard(p, allComments, families) {
         </div>
       ` : ''}
 
-      ${p.ratings?.length ? `
+      <div class="interest-box">
+        <div class="interest-head">
+          <span class="fw-bold text-sm">🙋 興趣調查（進入投票前先統計）</span>
+          <span class="text-muted" style="font-size:0.78rem;">有興趣 ${summary.interestedFamilies.length} 家（${summary.interestedMembers.length} 人）</span>
+        </div>
+        <div class="interest-btn-row">
+          <button
+            type="button"
+            class="interest-btn ${myInterest === 'interested' ? 'active-yes' : ''}"
+            data-action="set-proposal-interest"
+            data-proposal-id="${escapeHtml(p.id)}"
+            data-interest="interested"
+          >
+            🙋 有興趣
+          </button>
+          <button
+            type="button"
+            class="interest-btn ${myInterest === 'not_interested' ? 'active-no' : ''}"
+            data-action="set-proposal-interest"
+            data-proposal-id="${escapeHtml(p.id)}"
+            data-interest="not_interested"
+          >
+            😴 暫時沒興趣
+          </button>
+        </div>
+        ${summary.interestedFamilies.length > 0 ? `
+          <div class="tag-row mt-8">
+            <span class="text-muted" style="font-size:0.76rem;align-self:center;">有興趣家庭：</span>
+            ${summary.interestedFamilies.map((f) => `
+              <span class="tag" style="background:var(--forest-soft);color:var(--forest-dark);border:1px solid var(--forest-border);">
+                <span class="dot" style="background:${escapeHtml(f.color)};width:8px;height:8px;"></span>
+                ${escapeHtml(f.name)}
+              </span>
+            `).join('')}
+          </div>
+        ` : `<div class="text-muted mt-8" style="font-size:0.78rem;">目前還沒有人表達有興趣，覺得不錯就點一下吧！</div>`}
+
+        ${canEdit ? `
+          <div class="mt-8" style="padding-top:8px;border-top:1px dashed var(--border);">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm btn-block"
+              data-action="open-proposal-to-vote"
+              data-proposal-id="${escapeHtml(p.id)}"
+            >
+              🚀 進入投票環節（僅開放給有興趣的 ${summary.interestedFamilies.length} 個家庭）
+            </button>
+          </div>
+        ` : ''}
+      </div>
+
+      ${reviews.length ? `
         <div class="comments-box" style="background:var(--honey-soft);">
           <div class="fw-bold text-sm" style="color:#8F5B10;">⭐ 家族再訪評價（平均 ${avg} 分）</div>
-          ${p.ratings.map((r) => `
+          ${reviews.map((r) => `
             <div class="comment-item">
               <div>
                 <span class="comment-author">${escapeHtml(memberDisplayName(families, r.memberId))}</span>

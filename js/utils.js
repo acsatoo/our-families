@@ -49,6 +49,44 @@ export const FAMILY_COLORS = [
 export const RANK_POINTS = [3, 2, 1];
 export const RANK_MEDALS = ['🥇', '🥈', '🥉'];
 export const DECLINE_MARKER = '__DECLINE__';
+export const INTEREST_EVENT_ID = '__interest__';
+
+export function getReviewRatings(ratings) {
+  return (Array.isArray(ratings) ? ratings : []).filter((r) => r.eventId !== INTEREST_EVENT_ID);
+}
+
+export function getProposalMemberInterest(proposal, memberId) {
+  const rec = (Array.isArray(proposal?.ratings) ? proposal.ratings : []).find(
+    (r) => r.eventId === INTEREST_EVENT_ID && r.memberId === memberId
+  );
+  if (!rec) return '';
+  return Number(rec.stars) >= 3 ? 'interested' : 'not_interested';
+}
+
+export function getProposalInterestSummary(proposal, families) {
+  const members = getAllMembers(families);
+  const interestedMembers = [];
+  const notInterestedMembers = [];
+  const interestedFamilyIds = new Set();
+
+  members.forEach((m) => {
+    const st = getProposalMemberInterest(proposal, m.id);
+    if (st === 'interested') {
+      interestedMembers.push(m);
+      interestedFamilyIds.add(m.familyId);
+    } else if (st === 'not_interested') {
+      notInterestedMembers.push(m);
+    }
+  });
+
+  const interestedFamilies = (families || []).filter((f) => interestedFamilyIds.has(f.id));
+  return {
+    interestedMembers,
+    notInterestedMembers,
+    interestedFamilies,
+    interestedFamilyIds: Array.from(interestedFamilyIds),
+  };
+}
 
 export function getMemberVoteStatus(eventId, votes, memberId) {
   const v = (votes || []).find((x) => x.eventId === eventId && x.memberId === memberId);
@@ -59,8 +97,11 @@ export function getMemberVoteStatus(eventId, votes, memberId) {
   return 'pending';
 }
 
-export function getEventParticipationCounts(eventId, families, votes) {
-  const members = getAllMembers(families);
+export function getEventParticipationCounts(eventId, families, votes, allowedFamilyIds = []) {
+  const eligibleFamilies = allowedFamilyIds && allowedFamilyIds.length > 0
+    ? (families || []).filter((f) => allowedFamilyIds.includes(f.id))
+    : (families || []);
+  const members = getAllMembers(eligibleFamilies);
   let joined = 0;
   let declined = 0;
   members.forEach((m) => {
@@ -74,6 +115,7 @@ export function getEventParticipationCounts(eventId, families, votes) {
     declined,
     responded: joined + declined,
     pending: members.length - joined - declined,
+    eligibleFamilies,
   };
 }
 
@@ -112,23 +154,52 @@ export function typeEmoji(type) {
   return type === 'outing' ? '🏕️' : '🍽️';
 }
 
-const PARENT_MARKER_RE = /^\[\[parent:([^\]]+)\]\]\r?\n?/;
+const PARENT_MARKER_RE = /\[\[parent:([^\]]+)\]\]\r?\n?/g;
+const ALLOWED_MARKER_RE = /\[\[allowed:([^\]]+)\]\]\r?\n?/g;
 
 export function parseEventNote(rawNote) {
+  let str = String(rawNote || '');
+  let parentEventId = '';
+  let allowedFamilyIds = [];
+  str = str.replace(PARENT_MARKER_RE, (_, val) => {
+    parentEventId = val.trim();
+    return '';
+  });
+  str = str.replace(ALLOWED_MARKER_RE, (_, val) => {
+    allowedFamilyIds = val.split(',').map((s) => s.trim()).filter(Boolean);
+    return '';
+  });
+  return { parentEventId, allowedFamilyIds, note: str.trim() };
+}
+
+export function encodeEventNote(parentEventId, cleanNote, allowedFamilyIds = []) {
+  const parts = [];
+  const pid = String(parentEventId || '').trim();
+  if (pid) parts.push(`[[parent:${pid}]]`);
+  const allowed = Array.isArray(allowedFamilyIds) ? allowedFamilyIds.filter(Boolean) : [];
+  if (allowed.length > 0) parts.push(`[[allowed:${allowed.join(',')}]]`);
+  const note = String(cleanNote || '').trim();
+  if (note) parts.push(note);
+  return parts.join('\n');
+}
+
+const WHEN_MARKER_RE = /^\[\[when:([^\]]+)\]\]\r?\n?/;
+
+export function parseProposalNote(rawNote) {
   const str = String(rawNote || '');
-  const match = str.match(PARENT_MARKER_RE);
-  if (!match) return { parentEventId: '', note: str };
+  const match = str.match(WHEN_MARKER_RE);
+  if (!match) return { whenText: '', note: str };
   return {
-    parentEventId: match[1].trim(),
-    note: str.replace(PARENT_MARKER_RE, ''),
+    whenText: match[1].trim(),
+    note: str.replace(WHEN_MARKER_RE, ''),
   };
 }
 
-export function encodeEventNote(parentEventId, cleanNote) {
+export function encodeProposalNote(whenText, cleanNote) {
+  const when = String(whenText || '').trim();
   const note = String(cleanNote || '').trim();
-  const pid = String(parentEventId || '').trim();
-  if (!pid) return note;
-  return note ? `[[parent:${pid}]]\n${note}` : `[[parent:${pid}]]`;
+  if (!when) return note;
+  return note ? `[[when:${when}]]\n${note}` : `[[when:${when}]]`;
 }
 
 const UPLOAD_MARKER_RE = /^\[\[upload:([^\]]+)\]\]\r?\n?/;
@@ -192,9 +263,10 @@ export function memberDisplayName(families, memberId) {
 }
 
 export function averageRating(ratings) {
-  if (!Array.isArray(ratings) || ratings.length === 0) return null;
-  const sum = ratings.reduce((acc, r) => acc + (Number(r.stars) || 0), 0);
-  return (sum / ratings.length).toFixed(1);
+  const reviews = getReviewRatings(ratings);
+  if (reviews.length === 0) return null;
+  const sum = reviews.reduce((acc, r) => acc + (Number(r.stars) || 0), 0);
+  return (sum / reviews.length).toFixed(1);
 }
 
 /**
@@ -281,11 +353,12 @@ export function buildLineInviteText(event, proposals) {
 }
 
 export function buildLineNudgeText(event, families, votes) {
-  const members = getAllMembers(families);
-  const counts = getEventParticipationCounts(event.id, families, votes);
+  const { allowedFamilyIds } = parseEventNote(event.note);
+  const counts = getEventParticipationCounts(event.id, families, votes, allowedFamilyIds);
+  const members = getAllMembers(counts.eligibleFamilies);
   const pending = members.filter((m) => getMemberVoteStatus(event.id, votes, m.id) === 'pending');
   if (pending.length === 0) {
-    return `🎉【我們這幾家】${event.title} 全部爸媽都完成回覆囉（參加 ${counts.joined} / 不參加 ${counts.declined}）！可以準備開票定案啦～\n👉 ${getShareUrl()}`;
+    return `🎉【我們這幾家】${event.title} 全部有興趣的爸媽都完成回覆囉（參加 ${counts.joined} / 不參加 ${counts.declined}）！可以準備開票定案啦～\n👉 ${getShareUrl()}`;
   }
   const pendingNames = pending.map((m) => memberDisplayName(families, m.id)).join('、');
   return [

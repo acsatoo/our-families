@@ -109,14 +109,20 @@ function renderCompactEventCard(event, allEvents, proposals, families, votes, rs
   const parentEvent = parentEventId ? allEvents.find((e) => e.id === parentEventId) : null;
 
   if (event.status === 'open') {
-    const counts = getEventParticipationCounts(event.id, families, votes);
+    const { allowedFamilyIds } = parseEventNote(event.note);
+    const counts = getEventParticipationCounts(event.id, families, votes, allowedFamilyIds);
     const myStatus = getMemberVoteStatus(event.id, votes, store.memberId);
     const pct = counts.total ? Math.round((counts.responded / counts.total) * 100) : 0;
-    const statusPill = myStatus === 'joined'
-      ? `<span class="voter-pill done">✓ 已參加並投票</span>`
-      : myStatus === 'declined'
-        ? `<span class="voter-pill declined">本次不參加</span>`
-        : `<span class="voter-pill pending">尚未回覆</span>`;
+    const isRestricted = allowedFamilyIds.length > 0;
+    const myFamilyId = store.getCurrentMember()?.familyId;
+    const isEligible = !isRestricted || allowedFamilyIds.includes(myFamilyId);
+    const statusPill = !isEligible
+      ? `<span class="voter-pill declined">🔒 僅限有興趣家庭</span>`
+      : myStatus === 'joined'
+        ? `<span class="voter-pill done">✓ 已參加並投票</span>`
+        : myStatus === 'declined'
+          ? `<span class="voter-pill declined">本次不參加</span>`
+          : `<span class="voter-pill pending">尚未回覆</span>`;
 
     return `
       <button
@@ -129,6 +135,7 @@ function renderCompactEventCard(event, allEvents, proposals, families, votes, rs
           <div style="min-width:0;text-align:left;">
             <div class="tag-row mb-8">
               <span class="badge ${event.type === 'outing' ? 'badge-outing' : 'badge-dining'}">${typeEmoji(event.type)} ${typeLabel(event.type)}</span>
+              ${isRestricted ? `<span class="badge badge-visited">🔒 ${allowedFamilyIds.length} 家限定</span>` : ''}
               ${parentEvent ? `<span class="badge badge-visited">↳ ${escapeHtml(parentEvent.title)}</span>` : ''}
             </div>
             <div class="event-compact-title">${escapeHtml(event.title)}</div>
@@ -187,9 +194,10 @@ function renderCompactEventCard(event, allEvents, proposals, families, votes, rs
   `;
 }
 
-function renderParticipationTracker(event, families, votes) {
-  const counts = getEventParticipationCounts(event.id, families, votes);
+function renderParticipationTracker(event, families, votes, allowedFamilyIds = []) {
+  const counts = getEventParticipationCounts(event.id, families, votes, allowedFamilyIds);
   const pct = counts.total ? Math.round((counts.responded / counts.total) * 100) : 0;
+  const shownFamilies = counts.eligibleFamilies;
 
   return `
     <div class="participation-box">
@@ -201,7 +209,7 @@ function renderParticipationTracker(event, families, votes) {
         <div class="progress-bar-fill" style="width:${pct}%;"></div>
       </div>
       <div class="family-voter-rows">
-        ${families.map((f) => {
+        ${shownFamilies.map((f) => {
           const dadStatus = getMemberVoteStatus(event.id, votes, `${f.id}_dad`);
           const momStatus = getMemberVoteStatus(event.id, votes, `${f.id}_mom`);
           const badgeFor = (name, roleIcon, status) => {
@@ -236,15 +244,32 @@ function renderOpenEventCard(event, allEvents, proposals, families, votes) {
   const draft = getVoteDraft(event.id);
   const isEditing = myStatus === 'pending' || draft.editing;
   const canManage = event.createdBy === store.memberId || store.isAdmin();
-  const { parentEventId, note: displayNote } = parseEventNote(event.note);
+  const { parentEventId, allowedFamilyIds, note: displayNote } = parseEventNote(event.note);
   const parentEvent = parentEventId ? allEvents.find((e) => e.id === parentEventId) : null;
+  const isRestricted = allowedFamilyIds.length > 0;
+  const myFamilyId = store.getCurrentMember()?.familyId;
+  const isEligible = !isRestricted || allowedFamilyIds.includes(myFamilyId);
 
   const candidates = (event.candidateIds || [])
     .map((id) => proposals.find((p) => p.id === id))
     .filter(Boolean);
 
   let bodySection = '';
-  if (hasDeclined && !draft.editing) {
+  if (!isEligible) {
+    const eligibleNames = families
+      .filter((f) => allowedFamilyIds.includes(f.id))
+      .map((f) => f.name)
+      .join('、');
+    bodySection = `
+      <div class="blind-banner" style="background:var(--bg-soft);border-color:var(--border-strong);color:var(--ink-secondary);">
+        <span>${ICONS.lock}</span>
+        <div>
+          <strong>本場投票僅開放給先前對提案表達「有興趣」的家庭參與</strong>
+          <div class="text-muted mt-8" style="font-size:0.82rem;">開放投票家庭：${escapeHtml(eligibleNames || '無')}</div>
+        </div>
+      </div>
+    `;
+  } else if (hasDeclined && !draft.editing) {
     bodySection = `
       <div class="blind-banner" style="background:var(--bg-soft);border-color:var(--border-strong);color:var(--ink-secondary);">
         <span>🙏</span>
@@ -293,7 +318,7 @@ function renderOpenEventCard(event, allEvents, proposals, families, votes) {
         </button>
       </div>
 
-      ${renderParticipationTracker(event, families, votes)}
+      ${renderParticipationTracker(event, families, votes, allowedFamilyIds)}
 
       ${bodySection}
 

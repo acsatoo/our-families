@@ -3,13 +3,16 @@ import { getGasUrl, isDemoMode, resetDemoDatabase, setGasUrl } from './api.js';
 import { ICONS } from './icons.js';
 import {
   DECLINE_MARKER,
+  INTEREST_EVENT_ID,
   buildLineInviteText,
   buildLineNudgeText,
   buildLineSettledText,
   copyToClipboard,
   encodeEventNote,
   encodeMemoryNote,
+  encodeProposalNote,
   escapeHtml,
+  getProposalInterestSummary,
   memberDisplayName,
   showToast,
 } from './utils.js';
@@ -418,6 +421,36 @@ document.addEventListener('click', async (e) => {
       await store.runAction('deleteProposal', { proposalId: target.dataset.proposalId }, '已刪除提案');
       break;
 
+    case 'set-proposal-interest': {
+      const proposalId = target.dataset.proposalId;
+      const isInterested = target.dataset.interest === 'interested';
+      await store.runAction(
+        'rateProposal',
+        { proposalId, eventId: INTEREST_EVENT_ID, stars: isInterested ? 5 : 1, note: '' },
+        isInterested ? '已標記「有興趣」🙋' : '已標記「暫時沒興趣」'
+      );
+      break;
+    }
+
+    case 'open-proposal-to-vote': {
+      const proposal = store.data.proposals.find((p) => p.id === target.dataset.proposalId);
+      if (!proposal) return;
+      const summary = getProposalInterestSummary(proposal, store.data.families);
+      if (summary.interestedFamilyIds.length === 0) {
+        showToast('目前還沒有任何家庭表達「有興趣」，請至少有 1 個家庭有興趣後再進入投票！', 'error');
+        return;
+      }
+      resetEventCalendar();
+      resetInlineCandidates();
+      store.openModal('create-event', {
+        suggestedTitle: proposal.title,
+        suggestedType: proposal.type,
+        allowedFamilyIds: summary.interestedFamilyIds,
+        preselectedCandidateIds: [proposal.id],
+      });
+      break;
+    }
+
     case 'open-rate-proposal':
       store.openModal('rate-proposal', {
         proposalId: target.dataset.proposalId,
@@ -563,7 +596,7 @@ document.addEventListener('submit', async (e) => {
       region,
       mapUrl: fd.get('mapUrl'),
       tags: fd.getAll('tags'),
-      note: fd.get('note'),
+      note: encodeProposalNote(fd.get('whenText'), fd.get('note')),
       imageUrl: fd.get('imageUrl'),
     };
     await store.runAction('upsertProposal', { proposal }, existingId ? '已更新提案' : '已新增提案到許願池！');
@@ -590,6 +623,10 @@ document.addEventListener('submit', async (e) => {
       ? (deadlineTime ? `${deadlineDate} ${deadlineTime}` : deadlineDate)
       : '';
     const parentEventId = form.dataset.parentEventId || '';
+    const allowedFamilyIds = String(form.dataset.allowedFamilies || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     const newCandidates = getInlineCandidates();
     for (const nc of newCandidates) {
       await store.runAction('upsertProposal', { proposal: nc });
@@ -605,7 +642,7 @@ document.addEventListener('submit', async (e) => {
       fixedDate: fd.get('fixedDate'),
       dateOptions,
       candidateIds,
-      note: encodeEventNote(parentEventId, fd.get('note')),
+      note: encodeEventNote(parentEventId, fd.get('note'), allowedFamilyIds),
     };
     await store.runAction('createEvent', { event }, '新投票活動已發起！快複製通知貼到 LINE 群組吧 🎉');
     resetInlineCandidates();

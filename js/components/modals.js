@@ -8,6 +8,7 @@ import {
   computeEventScores,
   escapeHtml,
   parseMemoryNote,
+  parseProposalNote,
   typeEmoji,
   typeLabel,
 } from '../utils.js';
@@ -103,11 +104,13 @@ function renderProposalModalBody(p, attachToEventId) {
   const isPresetCity = rawRegion && TAIWAN_CITIES.includes(rawRegion);
   const isOtherRegion = rawRegion && !isPresetCity;
   const selectedRegion = isPresetCity ? rawRegion : (isOtherRegion ? '其他' : '');
+  const { whenText, note: initNote } = parseProposalNote(p?.note || '');
   return `
     <form id="proposal-form" data-proposal-id="${escapeHtml(p?.id || '')}" data-attach-event-id="${escapeHtml(attachToEventId)}">
       <div class="form-group">
-        <label class="form-label">地點／餐廳名稱 *</label>
-        <input class="input" name="title" required placeholder="例如：苗栗飛牛牧場、大直港點包廂" value="${escapeHtml(p?.title || '')}" />
+        <label class="form-label">提案標題／地點或想法 *</label>
+        <input class="input" name="title" required placeholder="例如：苗栗飛牛牧場、二月找一天吃燒肉" value="${escapeHtml(p?.title || '')}" />
+        <span class="form-hint">地點與時間都可以很開放：可填確定想法，也可先寫「待討論」，讓大家先表達有沒有興趣！</span>
       </div>
 
       <div class="form-row">
@@ -149,6 +152,11 @@ function renderProposalModalBody(p, attachToEventId) {
       </div>
 
       <div class="form-group">
+        <label class="form-label">預計時間（選填，可填確定日期或「待討論」）</label>
+        <input class="input" name="whenText" placeholder="例如：2027/2/14 (日) 午餐、三月週末、待討論" value="${escapeHtml(whenText)}" />
+      </div>
+
+      <div class="form-group">
         <label class="form-label">Google Maps 或介紹連結</label>
         <input class="input" type="url" name="mapUrl" placeholder="https://maps.app.goo.gl/..." value="${escapeHtml(p?.mapUrl || '')}" />
       </div>
@@ -170,7 +178,7 @@ function renderProposalModalBody(p, attachToEventId) {
 
       <div class="form-group">
         <label class="form-label">推薦理由／備註</label>
-        <textarea class="textarea" name="note" placeholder="寫下為什麼推薦這裡，例如有兒童遊戲區、好停車、烤鴨超好吃...">${escapeHtml(p?.note || '')}</textarea>
+        <textarea class="textarea" name="note" placeholder="寫下為什麼推薦這裡，例如有兒童遊戲區、好停車、烤鴨超好吃...">${escapeHtml(initNote)}</textarea>
       </div>
 
       <div class="form-group">
@@ -558,14 +566,27 @@ export function handleInlineCandidateAction(action, dataset) {
 
 function renderCreateEventModalBody(meta = {}) {
   const proposals = store.data.proposals || [];
+  const families = store.data.families || [];
   const initTitle = meta.suggestedTitle || '';
   const initType = meta.suggestedType || 'dining';
   const initFixedDate = meta.suggestedFixedDate || '';
   const parentEventId = meta.parentEventId || '';
   const parentTitle = meta.parentTitle || '';
+  const allowedFamilyIds = Array.isArray(meta.allowedFamilyIds) ? meta.allowedFamilyIds : [];
+  const preselectedIds = Array.isArray(meta.preselectedCandidateIds) ? meta.preselectedCandidateIds : [];
+  const allowedNames = allowedFamilyIds
+    .map((fid) => families.find((f) => f.id === fid)?.name)
+    .filter(Boolean)
+    .join('、');
 
   return `
-    <form id="create-event-form" data-parent-event-id="${escapeHtml(parentEventId)}">
+    <form id="create-event-form" data-parent-event-id="${escapeHtml(parentEventId)}" data-allowed-families="${escapeHtml(allowedFamilyIds.join(','))}">
+      ${allowedFamilyIds.length > 0 ? `
+        <div class="blind-banner" style="margin-top:0;background:var(--forest-soft);border-color:var(--forest-border);color:var(--forest-dark);">
+          <span>🔒</span>
+          <span>此投票僅開放給先前表達「有興趣」的家庭：<strong>${escapeHtml(allowedNames)}</strong></span>
+        </div>
+      ` : ''}
       ${parentEventId ? `
         <div class="blind-banner" style="margin-top:0;background:var(--forest-soft);border-color:var(--forest-border);color:var(--forest-dark);">
           <span>🔗</span>
@@ -625,12 +646,15 @@ function renderCreateEventModalBody(meta = {}) {
           ? `<div class="text-muted">許願池目前還沒有提案，可直接用上方「現場新增地點／餐廳」加入！</div>`
           : `
             <div class="check-grid">
-              ${proposals.map((p) => `
-                <label class="check-pill" data-toggle-pill>
-                  <input type="checkbox" name="candidateIds" value="${escapeHtml(p.id)}" style="display:none;" />
-                  ${typeEmoji(p.type)} ${escapeHtml(p.title)}${p.lastVisitedDate ? ' (去過)' : ''}
-                </label>
-              `).join('')}
+              ${proposals.map((p) => {
+                const checked = preselectedIds.includes(p.id);
+                return `
+                  <label class="check-pill ${checked ? 'selected' : ''}" data-toggle-pill>
+                    <input type="checkbox" name="candidateIds" value="${escapeHtml(p.id)}" ${checked ? 'checked' : ''} style="display:none;" />
+                    ${typeEmoji(p.type)} ${escapeHtml(p.title)}${p.lastVisitedDate ? ' (去過)' : ''}
+                  </label>
+                `;
+              }).join('')}
             </div>
           `
         }

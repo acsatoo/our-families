@@ -1825,3 +1825,56 @@ a:hover {
   margin: 10px 0;
   flex-wrap: wrap;
 }
+
+/* Proposal interest poll box */
+.interest-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin: 10px 0;
+}
+
+.interest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.interest-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.interest-btn {
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  background: var(--card);
+  color: var(--ink-secondary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.interest-btn.active-yes {
+  background: var(--forest);
+  border-color: var(--forest);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(75, 125, 89, 0.24);
+}
+
+.interest-btn.active-no {
+  background: var(--bg-soft);
+  border-color: var(--ink-muted);
+  color: var(--ink);
+  font-weight: 700;
+}
