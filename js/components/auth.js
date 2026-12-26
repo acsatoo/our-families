@@ -1,10 +1,9 @@
 import { store } from '../state.js';
-import { getGasUrl, isDemoMode, setGasUrl } from '../api.js';
+import { isDemoMode } from '../api.js';
 import { escapeHtml, showToast } from '../utils.js';
 
 export function renderAuthScreen() {
   const demo = isDemoMode();
-  const currentGas = getGasUrl();
 
   // 步驟一：尚未驗證群組暗號
   if (!store.data) {
@@ -39,26 +38,6 @@ export function renderAuthScreen() {
             ${store.syncing ? '驗證連線中...' : '進入我們這幾家'}
           </button>
         </form>
-
-        <details class="card" ${currentGas ? '' : ''}>
-          <summary class="fw-bold text-sm" style="cursor:pointer;">🔗 串接我的 Google Sheet（Apps Script 網址設定）</summary>
-          <div class="mt-12">
-            <div class="form-group">
-              <label class="form-label" for="auth-gas-url">GAS 網頁應用程式網址（選填）</label>
-              <input
-                id="auth-gas-url"
-                class="input"
-                type="url"
-                placeholder="https://script.google.com/macros/s/.../exec"
-                value="${escapeHtml(currentGas)}"
-              />
-              <span class="form-hint">留空將使用「本機示範模式」；填入後即直接讀寫你的 Google 試算表。</span>
-            </div>
-            <button type="button" class="btn btn-soft btn-sm btn-block" data-action="save-auth-gas">
-              儲存連線網址
-            </button>
-          </div>
-        </details>
       </div>
     `;
   }
@@ -128,16 +107,6 @@ export function bindAuthEvents(container) {
       } catch (err) {
         showToast(err.message || '暗號驗證失敗', 'error');
       }
-    });
-  }
-
-  const saveGasBtn = container.querySelector('[data-action="save-auth-gas"]');
-  if (saveGasBtn) {
-    saveGasBtn.addEventListener('click', () => {
-      const url = container.querySelector('#auth-gas-url')?.value.trim() || '';
-      setGasUrl(url);
-      showToast(url ? '已儲存 Google 試算表連線網址' : '已切換為本機示範模式', 'success');
-      store.notify();
     });
   }
 }
