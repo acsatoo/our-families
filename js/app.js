@@ -16,7 +16,13 @@ import { renderProposalsTab } from './components/proposalsTab.js';
 import { renderMemoriesTab } from './components/memoriesTab.js';
 import { renderSettingsTab } from './components/settingsTab.js';
 import { renderLightbox } from './components/lightbox.js';
-import { parsePhotoLines, renderModal } from './components/modals.js';
+import {
+  getEventCalendarOptions,
+  handleCalendarAction,
+  parsePhotoLines,
+  renderModal,
+  resetEventCalendar,
+} from './components/modals.js';
 
 const appEl = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
@@ -136,6 +142,12 @@ document.addEventListener('click', async (e) => {
   if (!target) return;
 
   const action = target.dataset.action;
+
+  // Calendar picker actions (update DOM in place without wiping form inputs)
+  if (action && action.startsWith('cal-')) {
+    handleCalendarAction(action, target.dataset);
+    return;
+  }
 
   // Modal backdrop click (only when clicking the backdrop itself)
   if (action === 'modal-backdrop') {
@@ -284,6 +296,7 @@ document.addEventListener('click', async (e) => {
       break;
 
     case 'open-create-event':
+      resetEventCalendar();
       store.openModal('create-event');
       break;
 
@@ -489,10 +502,12 @@ document.addEventListener('submit', async (e) => {
   if (form.id === 'create-event-form') {
     e.preventDefault();
     const fd = new FormData(form);
-    const dateOptions = String(fd.get('dateOptions') || '')
+    const calendarDates = getEventCalendarOptions();
+    const extraDates = String(fd.get('dateOptions') || '')
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
+    const dateOptions = Array.from(new Set([...calendarDates, ...extraDates]));
     const event = {
       title: fd.get('title'),
       type: fd.get('type'),

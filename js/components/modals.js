@@ -165,6 +165,190 @@ function renderProposalModalBody(p, attachToEventId) {
   `;
 }
 
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+const TIME_SLOTS = ['', '全天', '午餐', '晚餐'];
+
+let calState = {
+  year: new Date().getFullYear(),
+  month: new Date().getMonth(), // 0-indexed
+  slot: '',
+  selected: [], // array of { key: 'YYYY-MM-DD', label: 'YYYY/M/D (週)' }
+};
+
+export function resetEventCalendar() {
+  const now = new Date();
+  calState = {
+    year: now.getFullYear(),
+    month: now.getMonth(),
+    slot: '',
+    selected: [],
+  };
+}
+
+export function getEventCalendarOptions() {
+  return calState.selected
+    .slice()
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((d) => (d.slot ? `${d.label} ${d.slot}` : d.label));
+}
+
+function buildDateKey(y, m, d) {
+  return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function buildDateLabel(y, m, d) {
+  const dow = WEEKDAYS[new Date(y, m, d).getDay()];
+  return `${y}/${m + 1}/${d} (${dow})`;
+}
+
+export function renderCalendarPickerHtml() {
+  const { year, month, slot, selected } = calState;
+  const firstDow = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const today = new Date();
+  const todayKey = buildDateKey(today.getFullYear(), today.getMonth(), today.getDate());
+  const selectedSet = new Map(selected.map((item) => [item.key, item]));
+
+  const cells = [];
+  for (let i = 0; i < firstDow; i += 1) {
+    cells.push('<span class="cal-day empty" aria-hidden="true"></span>');
+  }
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    const key = buildDateKey(year, month, d);
+    const dow = (firstDow + d - 1) % 7;
+    const isWeekend = dow === 0 || dow === 6;
+    const isToday = key === todayKey;
+    const isSelected = selectedSet.has(key);
+    const classes = ['cal-day'];
+    if (isWeekend) classes.push('weekend');
+    if (isToday) classes.push('today');
+    if (isSelected) classes.push('selected');
+    cells.push(`
+      <button
+        type="button"
+        class="${classes.join(' ')}"
+        data-action="cal-toggle-day"
+        data-date-key="${key}"
+        data-year="${year}"
+        data-month="${month}"
+        data-day="${d}"
+        aria-pressed="${isSelected ? 'true' : 'false'}"
+      >${d}</button>
+    `);
+  }
+
+  const sortedSelected = selected.slice().sort((a, b) => a.key.localeCompare(b.key));
+
+  return `
+    <div class="cal-picker">
+      <div class="cal-head">
+        <button type="button" class="icon-btn cal-nav" data-action="cal-prev-month" aria-label="上個月">${ICONS.chevLeft}</button>
+        <div class="cal-title">${year} 年 ${month + 1} 月</div>
+        <button type="button" class="icon-btn cal-nav" data-action="cal-next-month" aria-label="下個月">${ICONS.chevRight}</button>
+      </div>
+
+      <div class="cal-weekdays">
+        ${WEEKDAYS.map((w, idx) => `<span class="${idx === 0 || idx === 6 ? 'weekend' : ''}">${w}</span>`).join('')}
+      </div>
+
+      <div class="cal-grid">
+        ${cells.join('')}
+      </div>
+
+      <div class="cal-slot-bar">
+        <span class="text-muted" style="font-size:0.78rem;">點擊預設時段：</span>
+        ${TIME_SLOTS.map((s) => `
+          <button
+            type="button"
+            class="cal-slot-btn ${slot === s ? 'active' : ''}"
+            data-action="cal-set-slot"
+            data-slot="${escapeHtml(s)}"
+          >${s || '不限時段'}</button>
+        `).join('')}
+      </div>
+
+      ${sortedSelected.length > 0 ? `
+        <div class="cal-selected-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span class="text-sm fw-bold">已選 ${sortedSelected.length} 個日期</span>
+            <button type="button" class="text-muted" style="font-size:0.78rem;text-decoration:underline;" data-action="cal-clear-dates">全部清除</button>
+          </div>
+          <div class="tag-row">
+            ${sortedSelected.map((item) => `
+              <button
+                type="button"
+                class="cal-selected-chip"
+                data-action="cal-remove-day"
+                data-date-key="${item.key}"
+                title="點擊移除此日期"
+              >📅 ${escapeHtml(item.label)}${item.slot ? ` ${escapeHtml(item.slot)}` : ''} <span>✕</span></button>
+            `).join('')}
+          </div>
+        </div>
+      ` : `
+        <div class="form-hint mt-8">直接在上方月曆點選多個可行日期，點已選日期可取消。</div>
+      `}
+    </div>
+  `;
+}
+
+export function updateCalendarMount() {
+  const mount = document.getElementById('cal-picker-mount');
+  if (mount) mount.innerHTML = renderCalendarPickerHtml();
+}
+
+export function handleCalendarAction(action, dataset) {
+  if (action === 'cal-prev-month') {
+    calState.month -= 1;
+    if (calState.month < 0) {
+      calState.month = 11;
+      calState.year -= 1;
+    }
+    updateCalendarMount();
+    return true;
+  }
+  if (action === 'cal-next-month') {
+    calState.month += 1;
+    if (calState.month > 11) {
+      calState.month = 0;
+      calState.year += 1;
+    }
+    updateCalendarMount();
+    return true;
+  }
+  if (action === 'cal-set-slot') {
+    calState.slot = dataset.slot || '';
+    updateCalendarMount();
+    return true;
+  }
+  if (action === 'cal-toggle-day') {
+    const key = dataset.dateKey;
+    const idx = calState.selected.findIndex((item) => item.key === key);
+    if (idx >= 0) {
+      calState.selected.splice(idx, 1);
+    } else {
+      calState.selected.push({
+        key,
+        label: buildDateLabel(Number(dataset.year), Number(dataset.month), Number(dataset.day)),
+        slot: calState.slot,
+      });
+    }
+    updateCalendarMount();
+    return true;
+  }
+  if (action === 'cal-remove-day') {
+    calState.selected = calState.selected.filter((item) => item.key !== dataset.dateKey);
+    updateCalendarMount();
+    return true;
+  }
+  if (action === 'cal-clear-dates') {
+    calState.selected = [];
+    updateCalendarMount();
+    return true;
+  }
+  return false;
+}
+
 function renderCreateEventModalBody() {
   const proposals = store.data.proposals || [];
   return `
@@ -189,10 +373,17 @@ function renderCreateEventModalBody() {
       </div>
 
       <div class="form-group">
-        <label class="form-label">日期方式（二選一或皆可留空）</label>
-        <input class="input mb-8" name="fixedDate" placeholder="若日期已定直接填，例如：2027-02-14 (日) 午餐" />
-        <textarea class="textarea" name="dateOptions" placeholder="若還沒定日期，請「一行一個」列出候選日期讓大家一起投：&#10;2/13 (六) 午餐&#10;2/14 (日) 午餐&#10;2/20 (六) 晚餐"></textarea>
-        <span class="form-hint">若有填候選日期，投票時大家會一併勾選有空的時間。</span>
+        <label class="form-label">可行日期選擇（點月曆直接多選）</label>
+        <div id="cal-picker-mount">
+          ${renderCalendarPickerHtml()}
+        </div>
+        <details class="mt-8">
+          <summary class="text-muted" style="cursor:pointer;font-size:0.82rem;">＋ 日期已確定或想手動補充文字時段</summary>
+          <div class="mt-8">
+            <input class="input mb-8" name="fixedDate" placeholder="若日期已定直接填，例如：2027-02-14 (日) 午餐" />
+            <textarea class="textarea" style="min-height:68px;" name="dateOptions" placeholder="可補充其他自訂候選時段（一行一個），會與月曆選取結果合併"></textarea>
+          </div>
+        </details>
       </div>
 
       <div class="form-group">
