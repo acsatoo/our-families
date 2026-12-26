@@ -25,8 +25,8 @@ export const store = {
   passcode: initialSession.passcode || '',
   memberId: initialSession.memberId || '',
   data: null,
-  activeTab: 'events', // events | proposals | memories | settings
-  eventFilter: 'open', // open | closed
+  activeTab: 'events', // events (活動提案) | proposals (許願池) | memories | settings
+  eventFilter: 'discussing', // proposing | discussing | confirmed (also accepts legacy open/closed)
   selectedEventId: '', // 空字串 = 精簡活動列表；有值 = 單一活動詳細頁
   proposalFilter: 'all', // all | dining | outing | unvisited
   proposalTag: '',

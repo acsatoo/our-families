@@ -89,7 +89,7 @@ function render() {
       <nav class="bottom-nav" aria-label="主導覽列">
         <button type="button" class="nav-item ${store.activeTab === 'events' ? 'active' : ''}" data-action="nav" data-tab="events">
           ${ICONS.vote}
-          <span>投票活動</span>
+          <span>活動提案</span>
           ${openEventsCount > 0 ? `<span class="nav-badge">${openEventsCount}</span>` : ''}
         </button>
         <button type="button" class="nav-item ${store.activeTab === 'proposals' ? 'active' : ''}" data-action="nav" data-tab="proposals">

@@ -19,17 +19,7 @@ import {
 export function renderProposalsTab() {
   const { proposals = [], proposalComments = [], families = [], events = [] } = store.data;
 
-  const statusCounts = { proposing: 0, discussing: 0, confirmed: 0 };
-  proposals.forEach((p) => {
-    const st = getProposalStatus(p, events);
-    statusCounts[st.key] = (statusCounts[st.key] || 0) + 1;
-  });
-
   const filtered = proposals.filter((p) => {
-    const st = getProposalStatus(p, events);
-    if (store.proposalFilter === 'proposing' && st.key !== 'proposing') return false;
-    if (store.proposalFilter === 'discussing' && st.key !== 'discussing') return false;
-    if (store.proposalFilter === 'confirmed' && st.key !== 'confirmed') return false;
     if (store.proposalFilter === 'dining' && p.type !== 'dining') return false;
     if (store.proposalFilter === 'outing' && p.type !== 'outing') return false;
     if (store.proposalFilter === 'unvisited' && p.lastVisitedDate) return false;
@@ -40,11 +30,11 @@ export function renderProposalsTab() {
   return `
     <div class="section-head">
       <div>
-        <h2 class="section-title">⭐ 提案許願池</h2>
-        <p class="section-sub">提案中 → 討論時間與地點 → 出團</p>
+        <h2 class="section-title">⭐ 許願池</h2>
+        <p class="section-sub">家族常駐口袋名單・好店或景點隨時先丟進來！</p>
       </div>
       <button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">
-        ${ICONS.plus} 新增提案
+        ${ICONS.plus} 新增許願
       </button>
     </div>
 
@@ -52,24 +42,18 @@ export function renderProposalsTab() {
       <button type="button" class="pill ${store.proposalFilter === 'all' ? 'active' : ''}" data-action="filter-proposals" data-filter="all">
         全部 (${proposals.length})
       </button>
-      <button type="button" class="pill ${store.proposalFilter === 'proposing' ? 'active' : ''}" data-action="filter-proposals" data-filter="proposing">
-        1. 提案中 (${statusCounts.proposing})
+      <button type="button" class="pill ${store.proposalFilter === 'dining' ? 'active' : ''}" data-action="filter-proposals" data-filter="dining">
+        🍽️ 聚餐
       </button>
-      <button type="button" class="pill ${store.proposalFilter === 'discussing' ? 'active' : ''}" data-action="filter-proposals" data-filter="discussing">
-        2. 討論時間與地點 (${statusCounts.discussing})
+      <button type="button" class="pill ${store.proposalFilter === 'outing' ? 'active' : ''}" data-action="filter-proposals" data-filter="outing">
+        🏕️ 出遊
       </button>
-      <button type="button" class="pill ${store.proposalFilter === 'confirmed' ? 'active' : ''}" data-action="filter-proposals" data-filter="confirmed">
-        3. 出團 (${statusCounts.confirmed})
+      <button type="button" class="pill ${store.proposalFilter === 'unvisited' ? 'active' : ''}" data-action="filter-proposals" data-filter="unvisited">
+        ✨ 還沒去過
       </button>
     </div>
 
     <div class="pill-bar">
-      <button type="button" class="pill ${store.proposalFilter === 'dining' ? 'active' : ''}" style="min-height:30px;font-size:0.78rem;" data-action="filter-proposals" data-filter="dining">
-        🍽️ 聚餐
-      </button>
-      <button type="button" class="pill ${store.proposalFilter === 'outing' ? 'active' : ''}" style="min-height:30px;font-size:0.78rem;" data-action="filter-proposals" data-filter="outing">
-        🏕️ 出遊
-      </button>
       <button type="button" class="pill ${store.proposalTag === '' ? 'active' : ''}" style="min-height:30px;font-size:0.78rem;" data-action="filter-proposal-tag" data-tag="">
         不限標籤
       </button>
@@ -84,9 +68,9 @@ export function renderProposalsTab() {
       ? `
         <div class="empty-state">
           <div class="empty-state-icon">🧭</div>
-          <h3>目前沒有符合條件的提案</h3>
-          <p>快把想去的餐廳或景點丟進口袋名單吧！</p>
-          <button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">${ICONS.plus} 新增第一個提案</button>
+          <h3>目前沒有符合條件的口袋名單</h3>
+          <p>快把想去的餐廳或景點丟進許願池吧！</p>
+          <button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">${ICONS.plus} 新增第一個許願</button>
         </div>
       `
       : filtered.map((p) => renderProposalCard(p, proposalComments, families, events)).join('')
@@ -94,7 +78,7 @@ export function renderProposalsTab() {
   `;
 }
 
-function renderProposalCard(p, allComments, families, events) {
+export function renderProposalCard(p, allComments, families, events) {
   const comments = allComments.filter((c) => c.proposalId === p.id);
   const reviews = getReviewRatings(p.ratings);
   const avg = averageRating(p.ratings);

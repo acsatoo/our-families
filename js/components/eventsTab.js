@@ -1,5 +1,6 @@
 import { store } from '../state.js';
 import { ICONS } from '../icons.js';
+import { renderProposalCard } from './proposalsTab.js';
 import {
   DECLINE_MARKER,
   RANK_MEDALS,
@@ -11,6 +12,7 @@ import {
   escapeHtml,
   getEventParticipationCounts,
   getMemberVoteStatus,
+  getProposalStatus,
   memberDisplayName,
   parseEventNote,
   safeUrl,
@@ -38,7 +40,7 @@ export function getVoteDraft(eventId) {
 }
 
 export function renderEventsTab() {
-  const { events = [], proposals = [], families = [], votes = [], rsvps = [], memories = [] } = store.data;
+  const { events = [], proposals = [], proposalComments = [], families = [], votes = [], rsvps = [], memories = [] } = store.data;
 
   // 若已點選單一活動，顯示完整細節頁（附返回列表按鈕）
   if (store.selectedEventId) {
@@ -47,10 +49,10 @@ export function renderEventsTab() {
       return `
         <div class="detail-topbar">
           <button type="button" class="btn btn-soft btn-sm" data-action="close-event-detail">
-            ← 返回活動列表
+            ← 返回活動提案
           </button>
-          <span class="badge ${selectedEvent.status === 'open' ? 'badge-open' : 'badge-closed'}">
-            ${selectedEvent.status === 'open' ? '進行中' : '已定案'}
+          <span class="badge ${selectedEvent.status === 'open' ? 'badge-visited' : 'badge-open'}">
+            ${selectedEvent.status === 'open' ? '2. 討論時間與地點' : '3. 出團'}
           </span>
         </div>
         ${selectedEvent.status === 'open'
@@ -62,45 +64,70 @@ export function renderEventsTab() {
     store.selectedEventId = '';
   }
 
+  // 相容舊 filter 名稱
+  const activeStage = store.eventFilter === 'open'
+    ? 'discussing'
+    : (store.eventFilter === 'closed' ? 'confirmed' : (store.eventFilter || 'discussing'));
+
+  const proposingList = proposals.filter((p) => getProposalStatus(p, events).key === 'proposing');
   const openEvents = events.filter((e) => e.status === 'open');
   const closedEvents = events.filter((e) => e.status === 'closed');
-  const shown = store.eventFilter === 'closed' ? closedEvents : openEvents;
 
-  return `
-    <div class="section-head">
-      <div>
-        <h2 class="section-title">🗳️ 投票活動</h2>
-        <p class="section-sub">點選活動查看詳情・有參加才進入地點與時間票選</p>
-      </div>
-      <button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">
-        ${ICONS.plus} 發起投票
-      </button>
-    </div>
-
-    <div class="pill-bar">
-      <button type="button" class="pill ${store.eventFilter === 'open' ? 'active' : ''}" data-action="filter-events" data-filter="open">
-        進行中 (${openEvents.length})
-      </button>
-      <button type="button" class="pill ${store.eventFilter === 'closed' ? 'active' : ''}" data-action="filter-events" data-filter="closed">
-        已定案紀錄 (${closedEvents.length})
-      </button>
-    </div>
-
-    ${shown.length === 0
+  let contentHtml = '';
+  if (activeStage === 'proposing') {
+    contentHtml = proposingList.length === 0
       ? `
         <div class="empty-state">
-          <div class="empty-state-icon">${store.eventFilter === 'open' ? '🗓️' : '🏆'}</div>
-          <h3>${store.eventFilter === 'open' ? '目前沒有進行中的投票' : '還沒有已定案的活動'}</h3>
-          <p>${store.eventFilter === 'open' ? '從提案許願池挑幾個口袋名單，發起下次家族聚餐或出遊投票吧！' : '完成第一次投票並結算後，會自動記錄在這裡並可登記出席人數。'}</p>
-          ${store.eventFilter === 'open' ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">${ICONS.plus} 發起新投票</button>` : ''}
+          <div class="empty-state-icon">💡</div>
+          <h3>目前沒有「提案中」的點子</h3>
+          <p>有想去的地方或餐廳嗎？先丟上來讓大家按「有興趣／暫時沒興趣」吧！</p>
+          <button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">${ICONS.plus} 新增提案</button>
+        </div>
+      `
+      : proposingList.map((p) => renderProposalCard(p, proposalComments, families, events)).join('');
+  } else {
+    const shown = activeStage === 'confirmed' ? closedEvents : openEvents;
+    contentHtml = shown.length === 0
+      ? `
+        <div class="empty-state">
+          <div class="empty-state-icon">${activeStage === 'discussing' ? '🗓️' : '🏆'}</div>
+          <h3>${activeStage === 'discussing' ? '目前沒有「討論時間與地點」的活動' : '還沒有已出團的紀錄'}</h3>
+          <p>${activeStage === 'discussing' ? '可以先從「1. 提案中」推入投票，或直接發起一場新的投票！' : '完成投票並確定方案後，會自動出現在「3. 出團」並開放確認參加人數。'}</p>
+          ${activeStage === 'discussing' ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">${ICONS.plus} 發起新投票</button>` : ''}
         </div>
       `
       : `
         <div class="event-compact-list">
           ${shown.map((ev) => renderCompactEventCard(ev, events, proposals, families, votes, rsvps)).join('')}
         </div>
-      `
-    }
+      `;
+  }
+
+  return `
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">🗳️ 活動提案</h2>
+        <p class="section-sub">1. 提案中 → 2. 討論時間與地點 → 3. 出團</p>
+      </div>
+      ${activeStage === 'proposing'
+        ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-proposal-modal">${ICONS.plus} 新增提案</button>`
+        : `<button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">${ICONS.plus} 發起投票</button>`
+      }
+    </div>
+
+    <div class="pill-bar">
+      <button type="button" class="pill ${activeStage === 'proposing' ? 'active' : ''}" data-action="filter-events" data-filter="proposing">
+        1. 提案中 (${proposingList.length})
+      </button>
+      <button type="button" class="pill ${activeStage === 'discussing' ? 'active' : ''}" data-action="filter-events" data-filter="discussing">
+        2. 討論時間與地點 (${openEvents.length})
+      </button>
+      <button type="button" class="pill ${activeStage === 'confirmed' ? 'active' : ''}" data-action="filter-events" data-filter="confirmed">
+        3. 出團 (${closedEvents.length})
+      </button>
+    </div>
+
+    ${contentHtml}
   `;
 }
 
