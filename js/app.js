@@ -53,6 +53,7 @@ function render() {
 
   const openEventsCount = (store.data.events || []).filter((e) => e.status === 'open').length;
   const demo = isDemoMode();
+  const version = String(window.APP_CONFIG?.APP_VERSION || '').trim();
 
   let tabContent = '';
   if (store.activeTab === 'events') tabContent = renderEventsTab();
@@ -66,7 +67,7 @@ function render() {
         <div class="brand">
           <img src="./icons/icon.svg" alt="我們這幾家" class="brand-icon" />
           <div>
-            <div class="brand-title">${escapeHtml(store.data.appName || '我們這幾家')}</div>
+            <div class="brand-title">${escapeHtml(store.data.appName || '我們這幾家')}${version ? ` <span class="version-tag">${escapeHtml(version)}</span>` : ''}</div>
             <div class="brand-sub">
               ${demo ? `<span class="demo-pill">示範模式</span>` : `<span class="live-pill">Google Sheet 同步中</span>`}
             </div>

@@ -4,6 +4,7 @@ import { escapeHtml, showToast } from '../utils.js';
 
 export function renderAuthScreen() {
   const demo = isDemoMode();
+  const version = String(window.APP_CONFIG?.APP_VERSION || '').trim();
 
   // 步驟一：尚未驗證群組暗號
   if (!store.data) {
@@ -11,7 +12,7 @@ export function renderAuthScreen() {
       <div class="auth-screen">
         <div class="auth-hero">
           <img src="./icons/icon.svg" alt="我們這幾家" />
-          <h1>我們這幾家</h1>
+          <h1>我們這幾家${version ? ` <span class="version-tag">${escapeHtml(version)}</span>` : ''}</h1>
           <p>提案口袋名單・前 3 志願投票・pCloud 旅遊回憶相簿</p>
           ${demo
             ? `<span class="demo-pill">✨ 本機示範模式（預設暗號：8888）</span>`
