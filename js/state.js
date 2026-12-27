@@ -28,6 +28,7 @@ export const store = {
   activeTab: 'events', // events (活動提案) | proposals (許願池) | memories | settings
   eventFilter: 'discussing', // proposing | discussing | confirmed (also accepts legacy open/closed)
   selectedEventId: '', // 空字串 = 精簡活動列表；有值 = 單一活動詳細頁
+  manualBackToList: false, // 當只有 1 場進行中投票時預設自動展開，按返回列表後則維持收合
   proposalFilter: 'all', // all | dining | outing | unvisited
   proposalTag: '',
   syncing: false,

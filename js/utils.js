@@ -190,11 +190,13 @@ export function typeEmoji(type) {
 
 const PARENT_MARKER_RE = /\[\[parent:([^\]]+)\]\]\r?\n?/g;
 const ALLOWED_MARKER_RE = /\[\[allowed:([^\]]+)\]\]\r?\n?/g;
+const MODE_MARKER_RE = /\[\[mode:([^\]]+)\]\]\r?\n?/g;
 
 export function parseEventNote(rawNote) {
   let str = String(rawNote || '');
   let parentEventId = '';
   let allowedFamilyIds = [];
+  let voteMode = 'checkbox'; // 預設直覺複選（勾選都可以）；選填 'rank' 為前 3 志願計分
   str = str.replace(PARENT_MARKER_RE, (_, val) => {
     parentEventId = val.trim();
     return '';
@@ -203,15 +205,20 @@ export function parseEventNote(rawNote) {
     allowedFamilyIds = val.split(',').map((s) => s.trim()).filter(Boolean);
     return '';
   });
-  return { parentEventId, allowedFamilyIds, note: str.trim() };
+  str = str.replace(MODE_MARKER_RE, (_, val) => {
+    if (val.trim() === 'rank') voteMode = 'rank';
+    return '';
+  });
+  return { parentEventId, allowedFamilyIds, voteMode, note: str.trim() };
 }
 
-export function encodeEventNote(parentEventId, cleanNote, allowedFamilyIds = []) {
+export function encodeEventNote(parentEventId, cleanNote, allowedFamilyIds = [], voteMode = 'checkbox') {
   const parts = [];
   const pid = String(parentEventId || '').trim();
   if (pid) parts.push(`[[parent:${pid}]]`);
   const allowed = Array.isArray(allowedFamilyIds) ? allowedFamilyIds.filter(Boolean) : [];
   if (allowed.length > 0) parts.push(`[[allowed:${allowed.join(',')}]]`);
+  if (voteMode === 'rank') parts.push('[[mode:rank]]');
   const note = String(cleanNote || '').trim();
   if (note) parts.push(note);
   return parts.join('\n');
@@ -332,15 +339,20 @@ export function computeEventScores(event, votes, proposals) {
     });
   });
 
+  const { voteMode } = parseEventNote(event.note);
+  const isRank = voteMode === 'rank';
+
   eventVotes.forEach((v) => {
-    (v.rankedIds || []).slice(0, 3).forEach((pid, idx) => {
+    const picked = (v.rankedIds || []).filter((id) => id !== DECLINE_MARKER);
+    const list = isRank ? picked.slice(0, 3) : picked;
+    list.forEach((pid, idx) => {
       const entry = map.get(pid);
       if (!entry) return;
-      entry.points += RANK_POINTS[idx] || 0;
-      if (idx === 0) entry.firstCount += 1;
-      if (idx === 1) entry.secondCount += 1;
-      if (idx === 2) entry.thirdCount += 1;
-      entry.voters.push({ memberId: v.memberId, rank: idx + 1 });
+      entry.points += isRank ? (RANK_POINTS[idx] || 0) : 1;
+      if (isRank && idx === 0) entry.firstCount += 1;
+      if (isRank && idx === 1) entry.secondCount += 1;
+      if (isRank && idx === 2) entry.thirdCount += 1;
+      entry.voters.push({ memberId: v.memberId, rank: isRank ? idx + 1 : 0 });
     });
   });
 

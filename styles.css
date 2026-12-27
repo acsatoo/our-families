@@ -2044,6 +2044,52 @@ a:hover {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* Quick Todo Banner on 活動提案 */
+.todo-banner {
+  background: linear-gradient(135deg, #FFF7ED, #FFFBEB);
+  border: 1.5px solid var(--primary-border);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.todo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: var(--primary-dark);
+  margin-bottom: 8px;
+}
+
+.todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.todo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 10px;
+  flex-wrap: wrap;
+}
+
+/* Collapsible optional form fields */
+.more-fields-box {
+  background: var(--bg-soft);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
 /* Creator decision panel on open events */
 .creator-decision-box {
   background: var(--forest-soft);

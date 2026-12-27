@@ -12,6 +12,7 @@ import {
   escapeHtml,
   getEventParticipationCounts,
   getMemberVoteStatus,
+  getProposalMemberInterest,
   getProposalStatus,
   memberDisplayName,
   parseEventNote,
@@ -77,6 +78,51 @@ export function renderEventsTab() {
   const openEvents = events.filter((e) => e.status === 'open');
   const closedEvents = events.filter((e) => e.status === 'closed');
 
+  // 「⚡ 待你回覆」快捷區塊：直接列出所有尚未處理的提案與投票，原地一鍵完成
+  const myFamilyId = store.getCurrentMember()?.familyId;
+  const pendingProposals = proposingList.filter((p) => !getProposalMemberInterest(p, store.memberId));
+  const pendingEvents = openEvents.filter((ev) => {
+    const { allowedFamilyIds } = parseEventNote(ev.note);
+    const eligible = allowedFamilyIds.length === 0 || allowedFamilyIds.includes(myFamilyId);
+    return eligible && getMemberVoteStatus(ev.id, votes, store.memberId) === 'pending';
+  });
+  const totalPending = pendingProposals.length + pendingEvents.length;
+
+  const todoHtml = totalPending > 0 ? `
+    <div class="todo-banner">
+      <div class="todo-head">
+        <span>⚡ 待你回覆（${totalPending} 件）</span>
+        <span class="text-muted" style="font-size:0.78rem;">直接在這裡一鍵完成</span>
+      </div>
+      <div class="todo-list">
+        ${pendingProposals.map((p) => `
+          <div class="todo-row">
+            <div style="min-width:0;flex:1;">
+              <div class="fw-bold text-sm">💡 ${escapeHtml(p.title)}</div>
+              <div class="text-muted" style="font-size:0.75rem;">1. 提案中・還沒表達興趣</div>
+            </div>
+            <div class="btn-row" style="flex-shrink:0;">
+              <button type="button" class="btn btn-forest btn-xs" data-action="set-proposal-interest" data-proposal-id="${escapeHtml(p.id)}" data-interest="interested">有興趣</button>
+              <button type="button" class="btn btn-soft btn-xs" data-action="set-proposal-interest" data-proposal-id="${escapeHtml(p.id)}" data-interest="not_interested">沒興趣</button>
+            </div>
+          </div>
+        `).join('')}
+        ${pendingEvents.map((ev) => `
+          <div class="todo-row">
+            <div style="min-width:0;flex:1;">
+              <div class="fw-bold text-sm">🗳️ ${escapeHtml(ev.title)}</div>
+              <div class="text-muted" style="font-size:0.75rem;">2. 討論時間與地點${ev.deadline ? `・截止 ${escapeHtml(ev.deadline)}` : ''}</div>
+            </div>
+            <div class="btn-row" style="flex-shrink:0;">
+              <button type="button" class="btn btn-primary btn-xs" data-action="open-event-detail" data-event-id="${escapeHtml(ev.id)}">去投票</button>
+              <button type="button" class="btn btn-soft btn-xs" data-action="submit-decline" data-event-id="${escapeHtml(ev.id)}">不參加</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  ` : '';
+
   let contentHtml = '';
   if (activeStage === 'proposing') {
     contentHtml = proposingList.length === 0
@@ -89,6 +135,9 @@ export function renderEventsTab() {
         </div>
       `
       : proposingList.map((p) => renderProposalCard(p, proposalComments, families, events, 'proposal')).join('');
+  } else if (activeStage === 'discussing' && openEvents.length === 1 && !store.manualBackToList) {
+    // 只有 1 場進行中投票時直接展開，省去多點一次卡片
+    contentHtml = renderOpenEventCard(openEvents[0], events, proposals, families, votes);
   } else {
     const shown = activeStage === 'confirmed' ? closedEvents : openEvents;
     contentHtml = shown.length === 0
@@ -118,6 +167,8 @@ export function renderEventsTab() {
         : `<button type="button" class="btn btn-primary btn-sm" data-action="open-create-event">${ICONS.plus} 發起投票</button>`
       }
     </div>
+
+    ${todoHtml}
 
     <div class="pill-bar">
       <button type="button" class="pill ${activeStage === 'proposing' ? 'active' : ''}" data-action="filter-events" data-filter="proposing">
@@ -385,48 +436,18 @@ function renderOpenEventCard(event, allEvents, proposals, families, votes) {
 
 function renderVotingForm(event, candidates, draft, hasVoted) {
   const hasDateOptions = Array.isArray(event.dateOptions) && event.dateOptions.length > 0;
-  const choseJoin = draft.rsvpChoice === 'join';
-
-  // 第一步：先選擇「參加」或「不參加」；選擇參加後才展開時間與地點投票
-  if (!choseJoin) {
-    return `
-      <div class="attend-gate">
-        <div class="form-label" style="margin-bottom:4px;">步驟 1：你會參加這次活動嗎？</div>
-        <div class="form-hint" style="margin-bottom:10px;">選擇「我要參加」才會進入時間與地點投票；選擇不參加會直接登記完成，不再催票。</div>
-        <div class="attend-btn-row">
-          <button
-            type="button"
-            class="btn btn-forest"
-            style="flex:1;"
-            data-action="choose-attend-join"
-            data-event-id="${escapeHtml(event.id)}"
-          >
-            🙋 我要參加
-          </button>
-          <button
-            type="button"
-            class="btn btn-soft"
-            style="flex:1;"
-            data-action="submit-decline"
-            data-event-id="${escapeHtml(event.id)}"
-            ${store.syncing ? 'disabled' : ''}
-          >
-            🙏 這次不參加
-          </button>
-        </div>
-      </div>
-    `;
-  }
+  const { voteMode } = parseEventNote(event.note);
+  const isRank = voteMode === 'rank';
 
   return `
     ${!hasVoted ? `
       <div class="attend-selected-bar">
-        <span class="fw-bold text-sm" style="color:var(--forest-dark);">✓ 你選擇了「我要參加」，請繼續票選時間與地點</span>
-        <button type="button" class="btn btn-soft btn-xs" data-action="submit-decline" data-event-id="${escapeHtml(event.id)}">改為不參加</button>
+        <span class="fw-bold text-sm" style="color:var(--forest-dark);">直接勾選即可投票</span>
+        <button type="button" class="btn btn-soft btn-xs" data-action="submit-decline" data-event-id="${escapeHtml(event.id)}" ${store.syncing ? 'disabled' : ''}>🙏 這次不參加</button>
       </div>
       <div class="blind-banner">
         <span>${ICONS.lock}</span>
-        <span><strong>防跟風機制：</strong>完成並送出你的投票後，即可立刻查看目前總分與各家志願分布！</span>
+        <span><strong>防跟風機制：</strong>送出後即可查看目前戰況與各家回覆！</span>
       </div>
     ` : ''}
 
@@ -454,8 +475,8 @@ function renderVotingForm(event, candidates, draft, hasVoted) {
     ` : ''}
 
     <div class="mt-12">
-      <div class="form-label">${hasDateOptions ? '2. ' : ''}依序點選你最想去的「前 3 志願」（第 1 名 3 分・第 2 名 2 分・第 3 名 1 分）</div>
-      <div class="form-hint">點一下卡片設為志願，再點一次可取消；只選 1～2 個也能送出。</div>
+      <div class="form-label">${hasDateOptions ? '2. ' : ''}${isRank ? '依序點選你最想去的「前 3 志願」（第 1 名 3 分・第 2 名 2 分・第 3 名 1 分）' : '勾選你想去的地點／餐廳（可複選，每項 1 票）'}</div>
+      <div class="form-hint">${isRank ? '點一下卡片設為志願，再點一次可取消；只選 1～2 個也能送出。' : '覺得不錯的都可以勾，點一下選取、再點一次取消。'}</div>
 
       ${candidates.length === 0
         ? `<div class="text-muted mt-8">尚未加入候選地點，請點下方「補充候選地點」。</div>`
@@ -463,7 +484,8 @@ function renderVotingForm(event, candidates, draft, hasVoted) {
           <div class="rank-list">
             ${candidates.map((p) => {
               const rankIdx = draft.rankedIds.indexOf(p.id);
-              const rankClass = rankIdx >= 0 ? `rank-${rankIdx + 1}` : '';
+              const isPicked = rankIdx >= 0;
+              const rankClass = isPicked ? (isRank ? `rank-${rankIdx + 1}` : 'rank-1') : '';
               return `
                 <button
                   type="button"
@@ -471,11 +493,12 @@ function renderVotingForm(event, candidates, draft, hasVoted) {
                   data-action="toggle-draft-rank"
                   data-event-id="${escapeHtml(event.id)}"
                   data-proposal-id="${escapeHtml(p.id)}"
+                  data-vote-mode="${voteMode}"
                 >
                   <div class="rank-medal">
-                    ${rankIdx >= 0
-                      ? `<span style="font-size:1.1rem;">${RANK_MEDALS[rankIdx]}</span><span>${RANK_POINTS[rankIdx]}分</span>`
-                      : `<span>點選</span><span>排序</span>`
+                    ${isRank
+                      ? (isPicked ? `<span style="font-size:1.1rem;">${RANK_MEDALS[rankIdx]}</span><span>${RANK_POINTS[rankIdx]}分</span>` : `<span>點選</span><span>排序</span>`)
+                      : (isPicked ? `<span style="font-size:1.25rem;">✓</span><span>已選</span>` : `<span>點此</span><span>勾選</span>`)
                     }
                   </div>
                   <div class="rank-card-body">
@@ -525,6 +548,9 @@ function renderLiveResults(event, proposals, families, votes, myVote) {
   const scores = computeEventScores(event, votes, proposals);
   const maxPoints = Math.max(1, scores[0]?.points || 1);
   const dateScores = computeDateScores(event, votes);
+  const { voteMode } = parseEventNote(event.note);
+  const isRank = voteMode === 'rank';
+  const unit = isRank ? '分' : '票';
 
   return `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
@@ -555,7 +581,7 @@ function renderLiveResults(event, proposals, families, votes, myVote) {
     ` : ''}
 
     <div>
-      <div class="form-label mb-8">🏆 地點志願總分排行</div>
+      <div class="form-label mb-8">🏆 地點${isRank ? '志願總分' : '得票'}排行</div>
       ${scores.map((item, idx) => {
         const pct = Math.round((item.points / maxPoints) * 100);
         const myRankIdx = (myVote?.rankedIds || []).indexOf(item.proposal.id);
@@ -564,20 +590,23 @@ function renderLiveResults(event, proposals, families, votes, myVote) {
             <div class="score-top">
               <div>
                 <span class="fw-bold">${idx < 3 && item.points > 0 ? RANK_MEDALS[idx] + ' ' : ''}${escapeHtml(item.proposal.title)}</span>
-                ${myRankIdx >= 0 ? `<span class="badge badge-dining" style="margin-left:4px;">你的第 ${myRankIdx + 1} 志願</span>` : ''}
+                ${myRankIdx >= 0 ? `<span class="badge badge-dining" style="margin-left:4px;">${isRank ? `你的第 ${myRankIdx + 1} 志願` : '✓ 你有投'}</span>` : ''}
               </div>
-              <span class="score-points">${item.points} 分</span>
+              <span class="score-points">${item.points} ${unit}</span>
             </div>
             <div class="score-bar-track">
               <div class="score-bar-fill" style="width:${pct}%;"></div>
             </div>
             <div class="text-muted" style="font-size:0.78rem;">
-              🥇 第1志願 ${item.firstCount} 票・🥈 第2志願 ${item.secondCount} 票・🥉 第3志願 ${item.thirdCount} 票
+              ${isRank
+                ? `🥇 第1志願 ${item.firstCount} 票・🥈 第2志願 ${item.secondCount} 票・🥉 第3志願 ${item.thirdCount} 票`
+                : `共 ${item.voters.length} 位大人支持`
+              }
               ${item.proposal.mapUrl ? ` · <a href="${escapeHtml(safeUrl(item.proposal.mapUrl))}" target="_blank" rel="noopener">地圖 ↗</a>` : ''}
             </div>
             ${item.voters.length ? `
               <div class="score-voters">
-                ${item.voters.map((v) => `<span class="mini-vote-chip">${RANK_MEDALS[v.rank - 1]} ${escapeHtml(memberDisplayName(families, v.memberId))}</span>`).join('')}
+                ${item.voters.map((v) => `<span class="mini-vote-chip">${isRank ? `${RANK_MEDALS[v.rank - 1]} ` : ''}${escapeHtml(memberDisplayName(families, v.memberId))}</span>`).join('')}
               </div>
             ` : ''}
           </div>

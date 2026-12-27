@@ -9,7 +9,7 @@
  */
 window.APP_CONFIG = {
   APP_NAME: '我們這幾家',
-  APP_VERSION: 'v20',
+  APP_VERSION: 'v21',
   GAS_WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbxTbt0BeMNL314L1YYH7jLeAGVmN3BkGSm5tYa_uQOi6Cm_mt1tPskyAB_9fkaO77AG/exec',
   // pCloud 預設收圖連結（File Request 上傳網址）：填入後，「旅遊回憶」分頁與各相簿卡片會自動出現「上傳照片」按鈕
   // 範例：'https://u.pcloud.link/publink/show?code=...'

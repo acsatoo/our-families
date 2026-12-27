@@ -109,12 +109,12 @@ function renderProposalModalBody(p, attachToEventId, asProposal = false) {
   const selectedRegion = isPresetCity ? rawRegion : (isOtherRegion ? '其他' : '');
   const { whenText, isActiveProposal, note: initNote } = parseProposalNote(p?.note || '');
   const keepAsProposal = p ? isActiveProposal : asProposal;
+  const hasMoreDetails = Boolean(p && (p.budget || whenText || p.mapUrl || tags.length || initNote || p.imageUrl));
   return `
     <form id="proposal-form" data-proposal-id="${escapeHtml(p?.id || '')}" data-attach-event-id="${escapeHtml(attachToEventId)}" data-as-proposal="${keepAsProposal ? '1' : '0'}">
       <div class="form-group">
-        <label class="form-label">提案標題／地點或想法 *</label>
-        <input class="input" name="title" required placeholder="例如：苗栗飛牛牧場、二月找一天吃燒肉" value="${escapeHtml(p?.title || '')}" />
-        <span class="form-hint">地點與時間都可以很開放：可填確定想法，也可先寫「待討論」，讓大家先表達有沒有興趣！</span>
+        <label class="form-label">名稱／想法 *</label>
+        <input class="input" name="title" required placeholder="例如：苗栗飛牛牧場、二月吃燒肉" value="${escapeHtml(p?.title || '')}" />
       </div>
 
       <div class="form-row">
@@ -126,71 +126,78 @@ function renderProposalModalBody(p, attachToEventId, asProposal = false) {
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">預算等級</label>
-          <select class="select" name="budget">
-            <option value="">不限／待估</option>
-            <option value="$" ${p?.budget === '$' ? 'selected' : ''}>$ 平價親民</option>
-            <option value="$$" ${p?.budget === '$$' ? 'selected' : ''}>$$ 中等舒適</option>
-            <option value="$$$" ${p?.budget === '$$$' ? 'selected' : ''}>$$$ 精緻／包棟</option>
+          <label class="form-label">縣市（選填）</label>
+          <select class="select" name="regionSelect" id="proposal-region-select">
+            <option value="" ${selectedRegion === '' ? 'selected' : ''}>待討論</option>
+            ${TAIWAN_CITIES.map((city) => `
+              <option value="${escapeHtml(city)}" ${selectedRegion === city ? 'selected' : ''}>${escapeHtml(city)}</option>
+            `).join('')}
+            <option value="其他" ${selectedRegion === '其他' ? 'selected' : ''}>其他（自填）</option>
           </select>
         </div>
       </div>
 
-      <div class="form-group">
-        <label class="form-label">地點／縣市</label>
-        <select class="select" name="regionSelect" id="proposal-region-select">
-          <option value="" ${selectedRegion === '' ? 'selected' : ''}>請選擇縣市（選填）</option>
-          ${TAIWAN_CITIES.map((city) => `
-            <option value="${escapeHtml(city)}" ${selectedRegion === city ? 'selected' : ''}>${escapeHtml(city)}</option>
-          `).join('')}
-          <option value="其他" ${selectedRegion === '其他' ? 'selected' : ''}>其他（自行填寫）</option>
-        </select>
-        <input
-          class="input mt-8"
-          id="proposal-region-other"
-          name="regionOther"
-          placeholder="請自行填寫地點（例如：日本沖繩、海外旅遊）"
-          value="${isOtherRegion ? escapeHtml(rawRegion) : ''}"
-          style="${isOtherRegion ? '' : 'display:none;'}"
-        />
-      </div>
+      <input
+        class="input mb-8"
+        id="proposal-region-other"
+        name="regionOther"
+        placeholder="請自行填寫地點（例如：日本沖繩、海外旅遊）"
+        value="${isOtherRegion ? escapeHtml(rawRegion) : ''}"
+        style="${isOtherRegion ? '' : 'display:none;'}"
+      />
 
-      <div class="form-group">
-        <label class="form-label">預計時間（選填，可填確定日期或「待討論」）</label>
-        <input class="input" name="whenText" placeholder="例如：2027/2/14 (日) 午餐、三月週末、待討論" value="${escapeHtml(whenText)}" />
-      </div>
+      <details class="more-fields-box" ${hasMoreDetails ? 'open' : ''}>
+        <summary class="text-sm fw-bold" style="cursor:pointer;color:var(--ink-secondary);">＋ 補充更多細節（預算／時間／地圖／標籤／備註，皆選填）</summary>
+        <div class="mt-12">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">預算等級</label>
+              <select class="select" name="budget">
+                <option value="">不限／待估</option>
+                <option value="$" ${p?.budget === '$' ? 'selected' : ''}>$ 平價親民</option>
+                <option value="$$" ${p?.budget === '$$' ? 'selected' : ''}>$$ 中等舒適</option>
+                <option value="$$$" ${p?.budget === '$$$' ? 'selected' : ''}>$$$ 精緻／包棟</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">預計時間</label>
+              <input class="input" name="whenText" placeholder="例如：三月週末、待討論" value="${escapeHtml(whenText)}" />
+            </div>
+          </div>
 
-      <div class="form-group">
-        <label class="form-label">Google Maps 或介紹連結</label>
-        <input class="input" type="url" name="mapUrl" placeholder="https://maps.app.goo.gl/..." value="${escapeHtml(p?.mapUrl || '')}" />
-      </div>
+          <div class="form-group">
+            <label class="form-label">Google Maps 或介紹連結</label>
+            <input class="input" type="url" name="mapUrl" placeholder="https://maps.app.goo.gl/..." value="${escapeHtml(p?.mapUrl || '')}" />
+          </div>
 
-      <div class="form-group">
-        <label class="form-label">特色標籤</label>
-        <div class="check-grid">
-          ${PRESET_TAGS.map((t) => {
-            const checked = tags.includes(t);
-            return `
-              <label class="check-pill ${checked ? 'selected' : ''}" data-toggle-pill>
-                <input type="checkbox" name="tags" value="${escapeHtml(t)}" ${checked ? 'checked' : ''} style="display:none;" />
-                #${escapeHtml(t)}
-              </label>
-            `;
-          }).join('')}
+          <div class="form-group">
+            <label class="form-label">特色標籤</label>
+            <div class="check-grid">
+              ${PRESET_TAGS.map((t) => {
+                const checked = tags.includes(t);
+                return `
+                  <label class="check-pill ${checked ? 'selected' : ''}" data-toggle-pill>
+                    <input type="checkbox" name="tags" value="${escapeHtml(t)}" ${checked ? 'checked' : ''} style="display:none;" />
+                    #${escapeHtml(t)}
+                  </label>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">推薦理由／備註</label>
+            <textarea class="textarea" name="note" placeholder="寫下為什麼推薦這裡，例如有兒童遊戲區、好停車...">${escapeHtml(initNote)}</textarea>
+          </div>
+
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label">封面圖片網址（選填）</label>
+            <input class="input" type="url" name="imageUrl" placeholder="https://..." value="${escapeHtml(p?.imageUrl || '')}" />
+          </div>
         </div>
-      </div>
+      </details>
 
-      <div class="form-group">
-        <label class="form-label">推薦理由／備註</label>
-        <textarea class="textarea" name="note" placeholder="寫下為什麼推薦這裡，例如有兒童遊戲區、好停車、烤鴨超好吃...">${escapeHtml(initNote)}</textarea>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">封面圖片網址（選填，支援 pCloud 直連圖）</label>
-        <input class="input" type="url" name="imageUrl" placeholder="https://filedn.com/..." value="${escapeHtml(p?.imageUrl || '')}" />
-      </div>
-
-      <button type="submit" class="btn btn-primary btn-block">
+      <button type="submit" class="btn btn-primary btn-block mt-12">
         ${attachToEventId ? '新增並加入這場投票' : (p ? '儲存修改' : (keepAsProposal ? '發布至「1. 提案中」' : '收藏進許願池'))}
       </button>
     </form>
@@ -603,12 +610,21 @@ function renderCreateEventModalBody(meta = {}) {
         <input class="input" name="title" required placeholder="例如：2027 二月春節後聚餐、三月賞櫻出遊" value="${escapeHtml(initTitle)}" />
       </div>
 
-      <div class="form-group">
-        <label class="form-label">類型</label>
-        <select class="select" name="type">
-          <option value="dining" ${initType === 'dining' ? 'selected' : ''}>🍽️ 聚餐／餐廳</option>
-          <option value="outing" ${initType === 'outing' ? 'selected' : ''}>🏕️ 出遊／飯店住宿</option>
-        </select>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">類型</label>
+          <select class="select" name="type">
+            <option value="dining" ${initType === 'dining' ? 'selected' : ''}>🍽️ 聚餐／餐廳</option>
+            <option value="outing" ${initType === 'outing' ? 'selected' : ''}>🏕️ 出遊／飯店住宿</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">投票方式</label>
+          <select class="select" name="voteMode">
+            <option value="checkbox" ${meta.suggestedVoteMode !== 'rank' ? 'selected' : ''}>☑️ 直覺複選（最簡單）</option>
+            <option value="rank" ${meta.suggestedVoteMode === 'rank' ? 'selected' : ''}>🥇 前 3 志願計分</option>
+          </select>
+        </div>
       </div>
 
       <div class="form-group">

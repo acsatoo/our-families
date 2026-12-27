@@ -208,6 +208,7 @@ document.addEventListener('click', async (e) => {
       break;
 
     case 'open-event-detail':
+      store.manualBackToList = false;
       store.selectedEventId = target.dataset.eventId;
       store.notify();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -216,13 +217,15 @@ document.addEventListener('click', async (e) => {
     case 'jump-to-event': {
       const ev = store.data.events.find((e) => e.id === target.dataset.eventId);
       if (!ev) return;
-      store.eventFilter = ev.status === 'closed' ? 'closed' : 'open';
+      store.manualBackToList = false;
+      store.eventFilter = ev.status === 'closed' ? 'confirmed' : 'discussing';
       store.selectedEventId = ev.id;
       store.setTab('events');
       break;
     }
 
     case 'close-event-detail':
+      store.manualBackToList = true;
       store.selectedEventId = '';
       store.notify();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -278,12 +281,13 @@ document.addEventListener('click', async (e) => {
     case 'toggle-draft-rank': {
       const eventId = target.dataset.eventId;
       const pid = target.dataset.proposalId;
+      const isRank = target.dataset.voteMode === 'rank';
       const draft = getVoteDraft(eventId);
       const idx = draft.rankedIds.indexOf(pid);
       if (idx >= 0) {
         draft.rankedIds.splice(idx, 1);
       } else {
-        if (draft.rankedIds.length >= 3) {
+        if (isRank && draft.rankedIds.length >= 3) {
           showToast('最多可選 3 個志願！若要更換請先點一下已選的卡片取消');
           return;
         }
@@ -406,7 +410,7 @@ document.addEventListener('click', async (e) => {
     case 'open-rerun-event': {
       const ev = store.data.events.find((x) => x.id === target.dataset.eventId);
       if (!ev) return;
-      const { parentEventId, allowedFamilyIds, note: cleanNote } = parseEventNote(ev.note);
+      const { parentEventId, allowedFamilyIds, voteMode, note: cleanNote } = parseEventNote(ev.note);
       const parentEv = parentEventId ? store.data.events.find((x) => x.id === parentEventId) : null;
       const nextTitle = /（新一輪）$/.test(ev.title) ? ev.title : `${ev.title}（新一輪）`;
       resetEventCalendar();
@@ -415,6 +419,7 @@ document.addEventListener('click', async (e) => {
         parentEventId,
         parentTitle: parentEv?.title || '',
         allowedFamilyIds,
+        suggestedVoteMode: voteMode,
         suggestedTitle: nextTitle,
         suggestedType: ev.type,
         suggestedFixedDate: ev.fixedDate || '',
@@ -699,6 +704,7 @@ document.addEventListener('submit', async (e) => {
       ...fd.getAll('candidateIds'),
       ...newCandidates.map((nc) => nc.id),
     ]));
+    const voteMode = String(fd.get('voteMode') || 'checkbox');
     const event = {
       title: fd.get('title'),
       type: fd.get('type'),
@@ -706,11 +712,12 @@ document.addEventListener('submit', async (e) => {
       fixedDate: fd.get('fixedDate'),
       dateOptions,
       candidateIds,
-      note: encodeEventNote(parentEventId, fd.get('note'), allowedFamilyIds),
+      note: encodeEventNote(parentEventId, fd.get('note'), allowedFamilyIds, voteMode),
     };
     await store.runAction('createEvent', { event }, '新投票活動已發起！快複製通知貼到 LINE 群組吧 🎉');
     resetInlineCandidates();
-    store.eventFilter = 'open';
+    store.manualBackToList = false;
+    store.eventFilter = 'discussing';
     store.closeModal();
     return;
   }
